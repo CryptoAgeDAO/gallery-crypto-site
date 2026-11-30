@@ -25,6 +25,11 @@ export default function ModelViewer({ src, compact, onInfo, onError }: Props) {
   const [msg, setMsg] = useState('');
   const [spin, setSpin] = useState(true);
   const [dark, setDark] = useState(false);
+  const [full, setFull] = useState(false);
+  const [dims, setDims] = useState<[number, number, number] | null>(null);
+  const [ar, setAr] = useState<'' | 'ios' | 'android'>('');
+  const [arBusy, setArBusy] = useState(false);
+  const modelRef = useRef<THREE.Object3D | null>(null);
   const cb = useRef({ onInfo, onError });
   cb.current = { onInfo, onError };
 
@@ -117,6 +122,8 @@ export default function ModelViewer({ src, compact, onInfo, onError }: Props) {
         const center = b.getCenter(new THREE.Vector3());
         model.position.sub(new THREE.Vector3(center.x, b.min.y, center.z));
         scene.add(model);
+        modelRef.current = model;
+        setDims([size.x * 100, size.y * 100, size.z * 100]);
         const r = Math.max(size.x, size.y, size.z) || 1;
         floor.scale.setScalar(r * 6);
         const target = new THREE.Vector3(0, size.y * 0.5, 0);
@@ -191,8 +198,50 @@ export default function ModelViewer({ src, compact, onInfo, onError }: Props) {
     };
   }, [src]);
 
+  // AR：iPhone / iPad は Quick Look（その場で USDZ に変換）、Android は Scene Viewer（公開URLの .glb）。どちらも実寸で置ける
+  useEffect(() => {
+    const a = document.createElement('a');
+    const ios = !!a.relList?.supports?.('ar');
+    if (ios) setAr('ios');
+    else if (/Android/i.test(navigator.userAgent) && /^https:/.test(src)) setAr('android');
+    else setAr('');
+  }, [src]);
+
+  const openAR = async () => {
+    if (ar === 'android') {
+      const page = location.href.split('#')[0];
+      location.href = `intent://arvr.google.com/scene-viewer/1.0?file=${encodeURIComponent(src)}&mode=ar_preferred&resizable=false#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(page)};end;`;
+      return;
+    }
+    const m = modelRef.current; if (!m || arBusy) return;
+    setArBusy(true);
+    try {
+      const { USDZExporter } = await import('three/examples/jsm/exporters/USDZExporter.js');
+      const data = await new USDZExporter().parseAsync(m, { quickLookCompatible: true });
+      const url = URL.createObjectURL(new Blob([data], { type: 'model/vnd.usdz+zip' }));
+      const a = document.createElement('a');
+      a.rel = 'ar'; a.href = url + '#allowsContentScaling=0';
+      a.appendChild(document.createElement('img')); // Quick Look は中に画像が必要
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) {
+      setMsg((e as Error).message);
+    } finally {
+      setArBusy(false);
+    }
+  };
+
+  // 全画面（iPhone の Safari でも使えるよう、CSS で画面いっぱいにする）
+  useEffect(() => {
+    if (!full) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setFull(false); };
+    document.documentElement.classList.add('mv-lock');
+    addEventListener('keydown', esc);
+    return () => { removeEventListener('keydown', esc); document.documentElement.classList.remove('mv-lock'); };
+  }, [full]);
+
   return (
-    <div className={'mv' + (compact ? ' mv-compact' : '') + (dark ? ' mv-dark' : '')}>
+    <div className={'mv' + (compact ? ' mv-compact' : '') + (dark ? ' mv-dark' : '') + (full ? ' mv-full' : '')}>
       <div className="mv-stage" ref={box} />
       {state === 'loading' && <p className="mv-busy">{t('Loading the 3D model…', '3Dモデルを読み込み中…')} {pct ? `${pct}%` : ''}</p>}
       {state === 'error' && (
@@ -211,8 +260,19 @@ export default function ModelViewer({ src, compact, onInfo, onError }: Props) {
           <button type="button" aria-pressed={dark} onClick={() => { const v = !dark; setDark(v); api.current?.dark(v); }}>
             {dark ? t('Light', '明るく') : t('Studio', '暗く')}
           </button>
+          <button type="button" aria-pressed={full} onClick={() => setFull(!full)}>{full ? t('Close', '閉じる') : t('Full screen', '全画面')}</button>
+          {ar && (
+            <button type="button" className="mv-ar" disabled={arBusy} onClick={openAR}>
+              {arBusy ? t('Preparing AR…', 'AR を準備中…') : t('View in your room (AR)', 'AR で部屋に置く')}
+            </button>
+          )}
           <span className="mv-hint">{t('Drag to turn · pinch to zoom', 'ドラッグで回転・ピンチで拡大')}</span>
         </div>
+      )}
+      {state === 'ready' && dims && (
+        <p className="mv-dims" title={t('Measured on the 3D model', '3Dモデルで測った大きさ')}>
+          {t('W', '幅')} {Math.round(dims[0])} × {t('H', '高さ')} {Math.round(dims[1])} × {t('D', '奥行')} {Math.round(dims[2])} cm
+        </p>
       )}
     </div>
   );

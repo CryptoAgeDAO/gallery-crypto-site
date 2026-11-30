@@ -9,6 +9,9 @@ import { tt } from './Lang';
 import dynamic from 'next/dynamic';
 const PhotoTo3D = dynamic(() => import('./PhotoTo3D'), { ssr: false });
 const AIImport = dynamic(() => import('./AIImport'), { ssr: false });
+const ScanClean = dynamic(() => import('./ScanClean'), { ssr: false });
+const PatternLab = dynamic(() => import('./PatternLab'), { ssr: false });
+type Tool = '' | 'scan' | 'pattern' | 'ai' | 'photo';
 
 type Row = { item_id: string; path: string; name: string; bytes: number; updated_at: string };
 const MAX = 50 * 1024 * 1024;
@@ -23,8 +26,8 @@ export default function ModelAdmin({ itemId }: { itemId?: string }) {
   const [bad, setBad] = useState('');
   const [st, setSt] = useState('');
   const [busy, setBusy] = useState(false);
-  const [p3, setP3] = useState(false);
-  const [ai, setAi] = useState(false);
+  const [tool, setTool] = useState<Tool>('');
+  const [origin, setOrigin] = useState('file');
 
   const load = useCallback(async () => {
     if (!itemId) return;
@@ -76,7 +79,7 @@ export default function ModelAdmin({ itemId }: { itemId?: string }) {
       const path = `${itemId}/${crypto.randomUUID()}.glb`;
       const up = await db.storage.from('models').upload(path, draft.file, { contentType: 'model/gltf-binary', cacheControl: '31536000' });
       if (up.error) throw up.error;
-      const { error } = await db.from('item_models').upsert({ item_id: itemId, path, name: draft.file.name, bytes: draft.file.size, source: 'clo3d', updated_at: new Date().toISOString() });
+      const { error } = await db.from('item_models').upsert({ item_id: itemId, path, name: draft.file.name, bytes: draft.file.size, source: origin, updated_at: new Date().toISOString() });
       if (error) { await db.storage.from('models').remove([path]); throw error; }
       if (row?.path) await db.storage.from('models').remove([row.path]);
       URL.revokeObjectURL(draft.url);
@@ -103,7 +106,7 @@ export default function ModelAdmin({ itemId }: { itemId?: string }) {
 
   return (
     <div className="sec wide m3d" style={{ gridColumn: '1/-1' }}>
-      <h4>{tt('3D model (.glb from CLO 3D)', '3Dモデル（CLO 3D から書き出した .glb）')}</h4>
+      <h4>{tt('3D model (.glb)', '3Dモデル（.glb）')}</h4>
       {!itemId ? (
         <p className="note">{tt('Save the piece first, then open it again to add its 3D model.', 'まず作品を保存し、もう一度開いてから3Dモデルを追加してください。')}</p>
       ) : missing ? (
@@ -143,7 +146,7 @@ export default function ModelAdmin({ itemId }: { itemId?: string }) {
               <div className="row" style={{ justifyContent: 'flex-start' }}>
                 <label className="btn" style={{ cursor: 'pointer' }}>
                   {tt('Replace with a new .glb', '新しい .glb に差し替える')}
-                  <input type="file" accept=".glb,model/gltf-binary" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+                  <input type="file" accept=".glb,model/gltf-binary" hidden onChange={(e) => { pick(e.target.files?.[0]); setOrigin('file'); e.target.value = ''; }} />
                 </label>
                 <button type="button" className="btn" disabled={busy} onClick={remove}>{tt('Remove 3D', '3Dを外す')}</button>
               </div>
@@ -152,19 +155,30 @@ export default function ModelAdmin({ itemId }: { itemId?: string }) {
             <div className="row" style={{ justifyContent: 'flex-start' }}>
               <label className="btn primary" style={{ cursor: 'pointer' }}>
                 {tt('Choose a .glb file', '.glb ファイルを選ぶ')}
-                <input type="file" accept=".glb,model/gltf-binary" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+                <input type="file" accept=".glb,model/gltf-binary" hidden onChange={(e) => { pick(e.target.files?.[0]); setOrigin('file'); e.target.value = ''; }} />
               </label>
               <span className="note">{tt('No 3D model yet · up to 50 MB', '3Dモデルはまだありません・50MBまで')}</span>
             </div>
           )}
           {!draft && (
-            <div className="row" style={{ justifyContent: 'flex-start' }}>
-              <button type="button" className="btn primary" onClick={() => { setAi(!ai); setP3(false); }}>{ai ? tt('Close AI import', 'AI取り込みを閉じる') : tt('AI import (photo → 3D)', 'AI取り込み（写真→3D）')}</button>
-              <button type="button" className="btn" onClick={() => { setP3(!p3); setAi(false); }}>{p3 ? tt('Close photo to 3D', '写真から3Dを閉じる') : tt('Make 3D from photos', '写真から3Dをつくる')}</button>
-            </div>
+            <>
+              <p className="m3d-meta">{tt('Or make the 3D here:', 'またはここで3Dをつくる：')}</p>
+              <div className="row m3d-tools" style={{ justifyContent: 'flex-start' }}>
+                {([
+                  ['scan', tt('Clean up a 3D scan', '3Dスキャンを整える')],
+                  ['pattern', tt('Pattern → sew in 3D', '型紙から3D（縫製）')],
+                  ['ai', tt('AI import (photo → 3D)', 'AI取り込み（写真→3D）')],
+                  ['photo', tt('Make 3D from photos', '写真から3Dをつくる')],
+                ] as [Tool, string][]).map(([k, l]) => (
+                  <button key={k} type="button" className={'btn' + (tool === k ? ' primary' : '')} aria-pressed={tool === k} onClick={() => setTool(tool === k ? '' : k)}>{l}</button>
+                ))}
+              </div>
+            </>
           )}
-          {ai && !draft && <AIImport onGlb={(f) => { setAi(false); pick(f); }} />}
-          {p3 && !draft && <PhotoTo3D onGlb={(f) => { setP3(false); pick(f); }} />}
+          {!draft && tool === 'scan' && <ScanClean onGlb={(f) => { setTool(''); pick(f); setOrigin('scan'); }} />}
+          {!draft && tool === 'pattern' && <div className="m3d-lab"><PatternLab onGlb={(f) => { setTool(''); pick(f); setOrigin('pattern'); }} /></div>}
+          {!draft && tool === 'ai' && <AIImport onGlb={(f) => { setTool(''); pick(f); setOrigin('ai'); }} />}
+          {!draft && tool === 'photo' && <PhotoTo3D onGlb={(f) => { setTool(''); pick(f); setOrigin('photo'); }} />}
         </>
       )}
       {st && <p className="status">{st}</p>}

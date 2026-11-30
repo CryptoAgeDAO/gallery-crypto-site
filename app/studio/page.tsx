@@ -12,8 +12,9 @@ const AIImport = dynamic(() => import('@/components/AIImport'), { ssr: false, lo
 const SmartScan = dynamic(() => import('@/components/SmartScan'), { ssr: false, loading: () => <p className="status">…</p> });
 const MockupStudio = dynamic(() => import('@/components/MockupStudio'), { ssr: false, loading: () => <p className="status">…</p> });
 const PhotoTo3D = dynamic(() => import('@/components/PhotoTo3D'), { ssr: false, loading: () => <p className="status">…</p> });
+const ScanClean = dynamic(() => import('@/components/ScanClean'), { ssr: false, loading: () => <p className="status">…</p> });
 
-type Mode = 'mock' | 'scan' | 'pattern' | 'graphic' | 'photo' | 'ai' | '3d' | 'ghost';
+type Mode = 'mock' | 'scan' | 'clean' | 'pattern' | 'graphic' | 'photo' | 'ai' | '3d' | 'ghost';
 
 export default function Studio() {
   useLang();
@@ -32,6 +33,7 @@ export default function Studio() {
       )}</p>
       <div className="adm-tabs">
         <button aria-pressed={mode === 'scan'} onClick={() => setMode('scan')}>{tt('Smart scan', 'スマートスキャン')}</button>
+        <button aria-pressed={mode === 'clean'} onClick={() => setMode('clean')}>{tt('Scan clean-up', 'スキャン整形')}</button>
         <button aria-pressed={mode === 'mock'} onClick={() => setMode('mock')}>{tt('Mockup', 'モックアップ')}</button>
         <button aria-pressed={mode === 'pattern'} onClick={() => setMode('pattern')}>{tt('Pattern maker', 'パターン')}</button>
         <button aria-pressed={mode === 'graphic'} onClick={() => setMode('graphic')}>{tt('Graphic studio', 'グラフィック')}</button>
@@ -40,7 +42,12 @@ export default function Studio() {
         <button aria-pressed={mode === '3d'} onClick={() => setMode('3d')}>{tt('Photo to 3D', '写真から3D')}</button>
         <button aria-pressed={mode === 'ghost'} onClick={() => setMode('ghost')}>{tt('Ghost mannequin', 'ゴーストマネキン')}</button>
       </div>
-      {mode === 'mock' ? (
+      {mode === 'clean' ? (
+        <div className="sec">
+          <h4>{tt('Scan clean-up — scan file → GLB for the site', 'スキャン整形 ― スキャンファイル → サイト用 GLB')}</h4>
+          <ScanClean />
+        </div>
+      ) : mode === 'mock' ? (
         <MockupStudio />
       ) : mode === 'scan' ? (
         <SmartScan />

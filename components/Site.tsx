@@ -240,11 +240,14 @@ function Contact({ email }: { email: string }) {
 
 export default function Site({ settings: s, items, events = [], sealed = [], models = {}, demo = false }: Props) {
   const [open, setOpen] = useState<Item | null>(null);
+  const [only3d, setOnly3d] = useState(false);
   const { t, lang } = useLang();
+  const n3d = items.filter((i) => models[i.id]).length;
+  const shown = only3d ? items.filter((i) => models[i.id]) : items;
   // 管理画面で変えていない（初期のままの）文言だけ日本語にする。変えた文言は入力したまま出す
   const def = (v: string, en: string, ja: string) => (lang === 'ja' && v === en ? ja : v);
   // 作品が少ないあいだは、番号だけの空き枠で列をそろえる
-  const slots = Math.max(items.length, 3);
+  const slots = only3d ? 0 : Math.max(items.length, 3);
   const heroItem = items.find((i) => i.photos[0]);
   const hero = demo ? ''  : heroItem ? photoUrl(heroItem.photos[0]) : '';
 
@@ -299,9 +302,15 @@ export default function Site({ settings: s, items, events = [], sealed = [], mod
           <h2 className="mo-sh">
             {t('The Archive', 'アーカイブ')}<span>{demo ? t('Demo — sample pieces, fictional bands', 'デモ — 見本の作品・架空のバンド') : items.length ? t(`${items.length} ${items.length === 1 ? 'piece' : 'pieces'}`, `${items.length}点`) : t('In preparation', '準備中')}</span>
           </h2>
+          {n3d > 0 && (
+            <div className="mo-dview mo-filter">
+              <button type="button" aria-pressed={!only3d} onClick={() => setOnly3d(false)}>{t('All', 'すべて')} {items.length}</button>
+              <button type="button" aria-pressed={only3d} onClick={() => setOnly3d(true)}>{t('In 3D', '3Dで見られる')} {n3d}</button>
+            </div>
+          )}
           <div className="mo-grid">
-            {Array.from({ length: slots }, (_, i) => {
-              const it = items[i];
+            {Array.from({ length: Math.max(slots, shown.length) }, (_, i) => {
+              const it = shown[i];
               if (!it)
                 return (
                   <div key={`s${i}`} className="mo-item soon">
@@ -313,6 +322,7 @@ export default function Site({ settings: s, items, events = [], sealed = [], mod
               return (
                 <button key={it.id} className="mo-item" data-go={t('View', '見る')} onClick={() => (sfx('open'), setOpen(it))} aria-label={`${it.band} ${it.title}`}>
                   <Photo src={it.photos[0] ? photoUrl(it.photos[0]) : undefined} alt={`${it.band} ${it.title}`.trim()} n={certNo(it)} />
+                  {models[it.id] && <span className="mv-badge mo-3d">3D · AR</span>}
                   <p className="mo-ino">
                     <span>{demo ? t('Demo', 'デモ') : certNo(it)}</span>
                     <span>{it.sold ? t('Sold', '売約済み') : t('1 of 1', '一点もの')}</span>

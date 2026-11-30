@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { autoBackground, loadLayer, selectGarment, type Layer } from './GhostMannequin';
 import { LM_LABEL, type Landmarks, type LmKey } from './pattern';
-import { calibrate, docToSVG, draft, MEASURES, parseDoc, parseDXF, pxMeasures, specFrom, specFromMeasures, type MeasureKey, type PatternDoc, type Pt, type Spec } from './lab/draft';
+import { calibrate, docToSVG, draft, MEASURES, parseDoc, parseDXF, parseSM2D, pxMeasures, specFrom, specFromMeasures, type MeasureKey, type PatternDoc, type Pt, type Spec } from './lab/draft';
 import { makeAvatar, AVATARS, FABRIC_PHYS, fabricOf, ellipseC, type Avatar } from './lab/sew';
 import { buildAtlas, fabricTile, type Look, type LookPrint, type LookPiece } from './lab/look';
 import { autoLandmarks as detectLandmarks } from './lab/landmarks';
@@ -45,7 +45,7 @@ function skinCanvas(L: Layer): { c: HTMLCanvasElement; med: string } {
   return { c, med: `rgb(${mr},${mg},${mb})` };
 }
 
-export default function PatternLab() {
+export default function PatternLab({ onGlb }: { onGlb?: (f: File) => void } = {}) {
   const { lang } = useLang();
   const J = lang === 'ja';
   const [step, setStep] = useState<Step>('scan');
@@ -217,7 +217,14 @@ export default function PatternLab() {
   const importFile = async (f?: File) => {
     if (!f) return;
     const text = await f.text();
-    if (/\.dxf$/i.test(f.name)) {
+    if (/\.sm2d$/i.test(f.name)) {
+      const d = parseSM2D(text);
+      if (!d) { setMsg(tt('Could not read this Seamly2D file.', 'この Seamly2D ファイルは読めませんでした。')); return; }
+      setImported(d);
+      setMsg(d.seams.length
+        ? tt('Seamly2D pattern loaded with its seams — go to “Sew in 3D”.', 'Seamly2D の型紙を、縫い合わせ情報つきで読み込みました。「3Dで縫う」に進めます。')
+        : tt('Seamly2D outlines loaded. Set what each piece is, then pair the seams.', 'Seamly2D のパーツの外形を読み込みました。各パーツの種類を選び、縫い合わせる辺を指定してください。'));
+    } else if (/\.dxf$/i.test(f.name)) {
       const ps = parseDXF(text);
       if (!ps.length) { setMsg(tt('No closed outlines found in this DXF.', 'このDXFに型紙の輪郭が見つかりませんでした。')); return; }
       setImported({ kind: 'gallery-crypto-pattern', version: 1, unit: 'cm', pieces: ps, seams: [] });
@@ -242,7 +249,7 @@ export default function PatternLab() {
           <button key={k} type="button" aria-pressed={step === k} onClick={() => setStep(k)}><i>{i + 1}</i><b>{a}</b><span>{b}</span></button>
         ))}
         <label className="lab-open btn">
-          <input type="file" accept=".json,.dxf" onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = ''; }} />
+          <input type="file" accept=".json,.dxf,.sm2d" onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = ''; }} />
           {tt('Open pattern file', '型紙ファイルを開く')}
         </label>
       </nav>
@@ -404,6 +411,11 @@ export default function PatternLab() {
             </div>
           </div>
           <aside className="lab-side sew-side">
+            {onGlb && (
+              <button type="button" className="btn primary" style={{ width: '100%', marginBottom: 10 }} disabled={!stats} onClick={async () => { const f = await sewApi.current?.file(); if (f) onGlb(f); }}>
+                {stats ? tt('Use this 3D for the piece →', 'この3Dを作品に使う →') : tt('Sewing… (wait until it finishes)', '縫製中…（縫い上がるまで待つ）')}
+              </button>
+            )}
             <div className="sew-tabs">
               {([['avatar', tt('Avatar', 'アバター')], ['fabric', tt('Fabric', '生地')], ['look', tt('Colour & print', '色・柄')], ['fit', tt('Fit', 'フィット')], ['save', tt('Save', '保存')]] as [typeof sewTab, string][]).map(([k, l]) => <button key={k} type="button" aria-pressed={sewTab === k} onClick={() => setSewTab(k)}>{l}</button>)}
             </div>
@@ -499,7 +511,7 @@ export default function PatternLab() {
               <label className="sew-f"><span>{tt('Name', '商品名')}</span><input value={pTitle} onChange={(e) => setPTitle(e.target.value)} placeholder={tt('e.g. Studio Tee — Black', '例：Studio Tee — Black')} /></label>
               <label className="sew-f"><span>{tt('Price (yen)', '価格（円）')}</span><input type="number" step={100} value={pPrice} onChange={(e) => setPPrice(Number(e.target.value) || 0)} /></label>
               <div className="lab-row">
-                <button type="button" className="btn primary" onClick={savePiece}>{tt('Display in the store', '店に並べる')}</button>
+                <button type="button" className={'btn' + (onGlb ? '' : ' primary')} onClick={savePiece}>{tt('Display in the store', '店に並べる')}</button>
                 <button type="button" className="btn" onClick={() => sewApi.current?.glb()}>{tt('Download .glb', '.glb を保存')}</button>
                 <button type="button" className="btn" onClick={() => download('gallery-crypto-pattern.svg', docToSVG(doc, 1), 'image/svg+xml')}>{tt('Pattern SVG (1:1)', '型紙 SVG（原寸）')}</button>
               </div>

@@ -14,7 +14,7 @@ export type UVMap = (pieceId: string, role: string, x: number, y: number) => [nu
 export type Skin = { tex: HTMLCanvasElement | null; back: HTMLCanvasElement | null; uv: UVMap | null; color: string };
 export type MapMode = 'look' | 'strain' | 'fit';
 export type SewStats = { gap: number; fit: Fit; lengthCm: number; heightM: number; strainMax: number };
-export type SewApi = { shots: () => { front: string; back: string; heightM: number } | null; glb: () => void; restart: () => void };
+export type SewApi = { shots: () => { front: string; back: string; heightM: number } | null; glb: () => void; file: () => Promise<File | null>; restart: () => void };
 
 function mannequin(B: Body) {
   const g = new THREE.Group();
@@ -174,6 +174,11 @@ export default function SewView({ doc, body, skin, density = 2.5, fabric = FABRI
   // 外から使う操作（保存・書き出し）
   if (apiRef) apiRef.current = {
     restart: () => api.current?.restart(),
+    // 縫い上がった服だけの .glb（作品の3D欄に渡す）
+    file: () => new Promise<File | null>((res) => {
+      const a = api.current; if (!a) return res(null);
+      new GLTFExporter().parse(a.garment, (r) => res(new File([r as ArrayBuffer], 'gallery-crypto-garment.glb', { type: 'model/gltf-binary' })), () => res(null), { binary: true });
+    }),
     glb: () => {
       const a = api.current; if (!a) return;
       new GLTFExporter().parse(a.garment, (r) => {

@@ -292,3 +292,92 @@ export function parseDoc(text: string): PatternDoc | null {
   } catch { /* 下で null */ }
   return null;
 }
+
+// Seamly2D（無料の型紙CAD）の .sm2d を読む。動画⑥の T シャツと同じ点の名前（A〜A9・S〜S4）なら、
+// 前後身頃・袖を縫い合わせ情報つきで組み立てる。名前が違う型紙は、パーツの外形だけ読み込む（縫い合わせは手で）。
+export function parseSM2D(text: string): PatternDoc | null {
+  let xml: Document;
+  try { xml = new DOMParser().parseFromString(text, 'application/xml'); } catch { return null; }
+  if (!xml.querySelector('pattern')) return null;
+  const pt = new Map<string, Pt>(), nameOf = new Map<string, string>(), byName = new Map<string, Pt>();
+  const spl = new Map<string, Element>();
+  xml.querySelectorAll('point').forEach((e) => {
+    const id = e.getAttribute('id')!, t = e.getAttribute('type'), num = (k: string) => parseFloat(e.getAttribute(k) || '0');
+    if (t === 'single') pt.set(id, [num('x'), num('y')]);
+    else if (t === 'endLine') {
+      const b = pt.get(e.getAttribute('basePoint') || ''); if (!b) return;
+      const a = (num('angle') * Math.PI) / 180, l = num('length');
+      pt.set(id, [b[0] + l * Math.cos(a), b[1] - l * Math.sin(a)]);
+    }
+    const nm = e.getAttribute('name'); if (nm && pt.has(id)) { nameOf.set(id, nm); byName.set(nm, pt.get(id)!); }
+  });
+  const idOf = new Map([...nameOf].map(([i, n]) => [n, i]));
+  xml.querySelectorAll('spline[type="simpleInteractive"]').forEach((e) => spl.set(`${e.getAttribute('point1')}>${e.getAttribute('point4')}`, e));
+  const curve = (a: string, b: string, o: Pt, n = 14): Pt[] | null => {
+    const e = spl.get(`${idOf.get(a)}>${idOf.get(b)}`); const A = byName.get(a), B = byName.get(b);
+    if (!e || !A || !B) return null;
+    const f = (k: string) => parseFloat(e.getAttribute(k) || '0');
+    const d = (p: Pt, ang: number, len: number): Pt => [p[0] + len * Math.cos((ang * Math.PI) / 180), p[1] - len * Math.sin((ang * Math.PI) / 180)];
+    const r = (p: Pt): Pt => [p[0] - o[0], p[1] - o[1]];
+    return bez(r(A), r(d(A, f('angle1'), f('length1'))), r(d(B, f('angle2'), f('length2'))), r(B), n);
+  };
+  const need = ['A', 'A1', 'A2', 'A4', 'A6', 'A7', 'A8', 'A9', 'S', 'S2', 'S3', 'S4'];
+  if (need.every((n) => byName.has(n))) {
+    const A = byName.get('A')!, S = byName.get('S')!;
+    const r = (n: string, o: Pt): Pt => { const p = byName.get(n)!; return [p[0] - o[0], p[1] - o[1]]; };
+    const fn = curve('A1', 'A2', A), bn = curve('A9', 'A2', A), ah = curve('A4', 'A6', A), cap = curve('S', 'S2', S);
+    if (fn && bn && ah && cap) {
+      const bodyE = (neckR: Pt[]): Edge[] => {
+        const HS = r('A8', A);
+        const sideR: Pt[] = [r('A6', A), HS], shoulderR: Pt[] = [r('A2', A), r('A4', A)];
+        return [
+          { name: 'neck', pts: [...mirror(neckR).slice(0, -1), ...neckR] },
+          { name: 'shoulderR', pts: shoulderR },
+          { name: 'armholeR', pts: ah },
+          { name: 'sideR', pts: sideR },
+          { name: 'hem', pts: [HS, [0, HS[1]], [-HS[0], HS[1]]] },
+          { name: 'sideL', pts: mirror(sideR) },
+          { name: 'armholeL', pts: mirror(ah) },
+          { name: 'shoulderL', pts: mirror(shoulderR) },
+        ];
+      };
+      const S2 = r('S2', S), S4 = r('S4', S);
+      const sl: Edge[] = [
+        { name: 'capB', pts: mirror(cap) },
+        { name: 'capF', pts: cap },
+        { name: 'underF', pts: [S2, S4] },
+        { name: 'cuff', pts: [S4, [-S4[0], S4[1]]] },
+        { name: 'underB', pts: [[-S4[0], S4[1]], [-S2[0], S2[1]]] },
+      ];
+      const d = draft({ neckW: 10, neckF: 9, neckB: 2.5, shoulderX: 25, drop: 4.5, chest: 27, armY: 27.5, hem: 27, length: 70, sleeve: 21, cuff: 19, sleeves: true });
+      const pieces: PieceDef[] = [
+        { id: 'front', name: '前身頃 Front', role: 'front', edges: bodyE(fn) },
+        { id: 'back', name: '後身頃 Back', role: 'back', edges: bodyE(bn) },
+        { id: 'sleeveR', name: '右袖 Sleeve R', role: 'sleeveR', edges: sl },
+        { id: 'sleeveL', name: '左袖 Sleeve L', role: 'sleeveL', edges: sl.map((e) => ({ ...e, pts: e.pts.map((p) => [...p] as Pt) })) },
+      ];
+      return { kind: 'gallery-crypto-pattern', version: 1, unit: 'cm', pieces, seams: d.seams };
+    }
+  }
+  // それ以外：各パーツの外形（点と曲線の並び）だけ
+  const pieces: PieceDef[] = [];
+  xml.querySelectorAll('piece').forEach((pc, i) => {
+    const o: Pt[] = [];
+    const nodes = Array.from(pc.querySelectorAll('data > nodes > node, nodes > node'));
+    nodes.forEach((nd, j) => {
+      const obj = nd.getAttribute('idObject') || '';
+      const src = xml.querySelector(`[id="${obj}"]`);
+      const ref = src?.getAttribute('idObject') || obj;
+      if (nd.getAttribute('type') === 'NodePoint') { const p = pt.get(ref); if (p) o.push(p); }
+      else if (nd.getAttribute('type') === 'NodeSpline') {
+        const e = xml.querySelector(`spline[id="${ref}"]`); if (!e) return;
+        const a = nameOf.get(e.getAttribute('point1') || ''), b = nameOf.get(e.getAttribute('point4') || '');
+        const c = a && b ? curve(a, b, [0, 0], 16) : null;
+        if (c) o.push(...(nd.getAttribute('reverse') === '1' ? c.reverse() : c));
+      }
+      void j;
+    });
+    if (o.length > 2) pieces.push(piecesFromOutline(o, `p${i + 1}`, pc.getAttribute('name') || `Piece ${i + 1}`));
+  });
+  return pieces.length ? { kind: 'gallery-crypto-pattern', version: 1, unit: 'cm', pieces, seams: [] } : null;
+}
