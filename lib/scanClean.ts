@@ -17,10 +17,12 @@ export type CleanOpts = {
   keep: number; // いちばん大きな部分に対する割合。これより小さい破片を消す
   smooth: number; // 表面をならす強さ 0〜10
   heightCm: number; // 0 なら変えない
+  widthCm: number; // 全体の横幅（0 なら高さと同じ比率）
+  depthCm: number; // 奥行（0 なら高さ・横幅と同じ比率）
   tris: number; // 目標の三角形数
   maxTex: number;
 };
-export const DEFAULT_OPTS: CleanOpts = { units: 'auto', floor: true, keep: 0.04, smooth: 2, heightCm: 0, tris: 150000, maxTex: 2048 };
+export const DEFAULT_OPTS: CleanOpts = { units: 'auto', floor: true, keep: 0.04, smooth: 2, heightCm: 0, widthCm: 0, depthCm: 0, tris: 150000, maxTex: 2048 };
 export const SCAN_ACCEPT = '.glb,.gltf,.obj,.mtl,.ply,.stl,.fbx,.jpg,.jpeg,.png,.webp,.bin';
 
 type Part = { pos: Float32Array; idx: Uint32Array; attrs: Record<string, THREE.BufferAttribute>; material: THREE.Material };
@@ -289,12 +291,50 @@ export function rotateScan(s: Scan, axis: 'x' | 'y' | 'z', deg: number) {
   if (axis === 'x') m.makeRotationX(r); else if (axis === 'y') m.makeRotationY(r); else m.makeRotationZ(r);
   transform(s.parts, m); ground(s);
 }
-function realSize(s: Scan, cm: number): [string, string] | null {
-  const h = bbox(s.parts).size[1] * 100;
-  if (!cm || h <= 0) return null;
-  const k = cm / h;
-  transform(s.parts, new THREE.Matrix4().makeScale(k, k, k));
-  return [`Real size: height ${h.toFixed(1)} → ${cm} cm (×${k.toFixed(3)})`, `実寸：高さ ${h.toFixed(1)} → ${cm} cm（×${k.toFixed(3)}）`];
+// 実寸：高さ（着丈）・横幅・奥行をそれぞれ入れると、その方向ごとに合わせる。1つだけなら形の比率は変えない
+function realSize(s: Scan, H: number, W = 0, D = 0): [string, string] | null {
+  const [w, h, d] = bbox(s.parts).size.map((v) => v * 100);
+  if (!(H || W || D) || h <= 0) return null;
+  const ky = H ? H / h : 0, kx = W && w > 0 ? W / w : 0, kz = D && d > 0 ? D / d : 0;
+  const known = [kx, ky, kz].filter((v) => v > 0);
+  const base = known.reduce((a, b) => a + b, 0) / known.length;
+  const sx = kx || base, sy = ky || base, sz = kz || base;
+  transform(s.parts, new THREE.Matrix4().makeScale(sx, sy, sz));
+  const f = (v: number) => v.toFixed(1);
+  return [`Real size: W ${f(w)}→${f(w * sx)} · H ${f(h)}→${f(h * sy)} · D ${f(d)}→${f(d * sz)} cm`, `実寸：幅 ${f(w)}→${f(w * sx)}・高さ ${f(h)}→${f(h * sy)}・奥行 ${f(d)}→${f(d * sz)} cm`];
+}
+export function scaleScan(s: Scan, sx: number, sy: number, sz: number) {
+  transform(s.parts, new THREE.Matrix4().makeScale(sx, sy, sz)); ground(s);
+}
+// 2点の実寸から、方向ごとの倍率を求める（最小二乗）。
+// 各組の (dx,dy,dz) と実寸 L から dx²·a + dy²·b + dz²·c = L²（a=sx², b=sy², c=sz²）を解く。
+// 組が少ない・方向が偏っているときは、そろって伸び縮みする1つの倍率にする。
+export type Pair = { a: [number, number, number]; b: [number, number, number]; cm: number };
+export function solvePairs(pairs: Pair[]): { sx: number; sy: number; sz: number; uniform: boolean; err: number[] } {
+  const ok = pairs.filter((p) => p.cm > 0 && dist(p.a, p.b) > 1e-6);
+  if (!ok.length) return { sx: 1, sy: 1, sz: 1, uniform: true, err: [] };
+  const rows = ok.map((p) => { const d = [0, 1, 2].map((i) => (p.b[i] - p.a[i]) * 100); return { v: d.map((x) => x * x), L2: p.cm * p.cm }; });
+  const uni = () => { const k = Math.sqrt(rows.reduce((n, r) => n + r.L2, 0) / rows.reduce((n, r) => n + r.v[0] + r.v[1] + r.v[2], 0)); return { sx: k, sy: k, sz: k }; };
+  let out = uni(); let uniform = true;
+  if (ok.length >= 3) {
+    // 正規方程式 (VᵀV) x = Vᵀ L²
+    const M = [0, 1, 2].map((i) => [0, 1, 2].map((j) => rows.reduce((n, r) => n + r.v[i] * r.v[j], 0)));
+    const y = [0, 1, 2].map((i) => rows.reduce((n, r) => n + r.v[i] * r.L2, 0));
+    const x = solve3(M, y);
+    if (x && x.every((v) => v > 0)) {
+      const s3 = x.map(Math.sqrt), k = uni().sx;
+      // 極端な値（方向の情報が足りない）は使わない
+      if (s3.every((v) => v / k > 0.6 && v / k < 1.6)) { out = { sx: s3[0], sy: s3[1], sz: s3[2] }; uniform = false; }
+    }
+  }
+  const err = rows.map((r) => Math.sqrt(r.v[0] * out.sx ** 2 + r.v[1] * out.sy ** 2 + r.v[2] * out.sz ** 2) - Math.sqrt(r.L2));
+  return { ...out, uniform, err };
+}
+const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+function solve3(M: number[][], y: number[]): number[] | null {
+  const det = (m: number[][]) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const D = det(M); if (Math.abs(D) < 1e-12) return null;
+  return [0, 1, 2].map((c) => det(M.map((r, i) => r.map((v, j) => (j === c ? y[i] : v)))) / D);
 }
 export function ground(s: Scan) {
   const b = bbox(s.parts);
@@ -354,7 +394,7 @@ export async function cleanScan(s: Scan, o: CleanOpts, step: Step): Promise<Resu
   if (o.floor) await say(removeFloor(s));
   await say(keepMain(s, o.keep));
   await say(smooth(s, o.smooth));
-  await say(realSize(s, o.heightCm));
+  await say(realSize(s, o.heightCm, o.widthCm, o.depthCm));
   ground(s);
   await say(await decimate(s, o.tris));
   const buf = await exportGLB(toObject(s), o.maxTex);

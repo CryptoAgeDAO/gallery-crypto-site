@@ -1,10 +1,13 @@
 'use client';
 // スキャン整形：スマホの 3D スキャン（GLB / OBJ / PLY / STL / FBX）を、この端末の中で整えてサイト用の GLB にする。
 // onGlb があれば「この作品に使う」で作品の 3D 欄に渡す（公開は 3D 欄のプレビューで確認してから）。
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import ModelViewerLazy from './ModelViewerLazy';
 import { tt } from './Lang';
-import { cleanScan, DEFAULT_OPTS, exportGLB, loadScan, rotateScan, SCAN_ACCEPT, sizeCm, toObject, triCount, type CleanOpts, type Scan } from '@/lib/scanClean';
+import { cleanScan, DEFAULT_OPTS, exportGLB, loadScan, rotateScan, scaleScan, SCAN_ACCEPT, sizeCm, toObject, triCount, type CleanOpts, type Scan } from '@/lib/scanClean';
+import type { Measures } from '@/lib/scanCloud';
+const MeasureView = dynamic(() => import('./MeasureView'), { ssr: false });
 
 const ERR: Record<string, [string, string]> = {
   '3D_FILE': ['Choose a 3D file (.glb / .obj / .ply / .stl / .fbx).', '3Dファイル（.glb / .obj / .ply / .stl / .fbx）を選んでください。'],
@@ -12,9 +15,19 @@ const ERR: Record<string, [string, string]> = {
   NO_MESH: ['No surface found in this file.', 'このファイルには形（面）がありませんでした。'],
 };
 
-export default function ScanClean({ onGlb }: { onGlb?: (f: File) => void }) {
-  const [files, setFiles] = useState<File[]>([]);
-  const [o, setO] = useState<CleanOpts>(DEFAULT_OPTS);
+export default function ScanClean({ onGlb, initialFiles, measures, onSave, saveLabel }: {
+  onGlb?: (f: File) => void;
+  initialFiles?: File[];          // クラウドから取り込んだ元のスキャン
+  measures?: Measures;            // 送るときに入れた実寸
+  onSave?: (f: File) => Promise<void> | void; // 仕上がりをクラウドに戻す
+  saveLabel?: [string, string];
+}) {
+  const [files, setFiles] = useState<File[]>(initialFiles || []);
+  const [o, setO] = useState<CleanOpts>({ ...DEFAULT_OPTS, heightCm: measures?.length || 0, widthCm: measures?.width || 0, depthCm: measures?.depth || 0 });
+  const [ver, setVer] = useState(0);
+  const [measure, setMeasure] = useState(false);
+  const [saved, setSaved] = useState('');
+  useEffect(() => { if (initialFiles?.length) setFiles(initialFiles); }, [initialFiles]);
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<[string, string][]>([]);
   const [out, setOut] = useState<{ file: File; url: string; mb: number; size: [number, number, number]; tris: number } | null>(null);
@@ -33,7 +46,7 @@ export default function ScanClean({ onGlb }: { onGlb?: (f: File) => void }) {
       const s = await loadScan(files);
       const r = await cleanScan(s, o, async (m) => { setLog((l) => [...l, m]); });
       scan.current = s;
-      show(r.file, s);
+      show(r.file, s); setVer((v) => v + 1); setSaved('');
     } catch (e) {
       const k = (e as Error).message;
       setErr(ERR[k] ? tt(...ERR[k]) : tt('Could not process this scan: ', 'このスキャンを処理できませんでした：') + k);
@@ -47,9 +60,18 @@ export default function ScanClean({ onGlb }: { onGlb?: (f: File) => void }) {
     const s = scan.current; if (!s || busy) return;
     setBusy(true);
     rotateScan(s, axis, deg);
+    await reexport(s);
+  };
+  const reexport = async (s: Scan) => {
     const buf = await exportGLB(toObject(s), o.maxTex);
     show(new File([buf], out?.file.name || 'scan_GC.glb', { type: 'model/gltf-binary' }), s);
+    setVer((v) => v + 1); setSaved('');
     setBusy(false);
+  };
+  // 2点の実寸から求めた倍率をかける
+  const fit = async (sx: number, sy: number, sz: number) => {
+    const s = scan.current; if (!s || busy) return;
+    setBusy(true); scaleScan(s, sx, sy, sz); await reexport(s);
   };
 
   const save = () => {
@@ -57,7 +79,7 @@ export default function ScanClean({ onGlb }: { onGlb?: (f: File) => void }) {
     const a = document.createElement('a'); a.href = out.url; a.download = out.file.name; a.click();
   };
 
-  const num = (k: 'heightCm' | 'tris' | 'smooth' | 'keep', label: [string, string], step: number, min: number, max: number, hint?: [string, string]) => (
+  const num = (k: 'heightCm' | 'widthCm' | 'depthCm' | 'tris' | 'smooth' | 'keep', label: [string, string], step: number, min: number, max: number, hint?: [string, string]) => (
     <label className="sc-f">
       <span>{tt(...label)}</span>
       <input type="number" step={step} min={min} max={max} value={o[k]} onChange={(e) => set(k, Math.min(max, Math.max(min, Number(e.target.value) || 0)))} />
@@ -70,7 +92,7 @@ export default function ScanClean({ onGlb }: { onGlb?: (f: File) => void }) {
       <ol className="sc-how">
         <li>{tt('Scan the garment with a phone app (e.g. Scaniverse) on a mannequin or laid flat, and export a mesh: GLB, OBJ, PLY, STL or FBX.', 'スマホのスキャンアプリ（Scaniverse など）で、トルソーに着せるか平置きにして一周撮り、メッシュ（GLB・OBJ・PLY・STL・FBX）で書き出します。')}</li>
         <li>{tt('Choose the file here (for OBJ, select the .obj together with its .mtl and texture images). It is processed on this device — nothing is uploaded at this step.', 'ここでファイルを選びます（OBJ は .obj と .mtl・テクスチャ画像をまとめて選ぶ）。この端末の中で処理し、この段階ではどこにも送りません。')}</li>
-        <li>{tt('Measure the real height of the piece and enter it, then press “Clean up”.', '実物の高さを測って入れ、「整える」を押します。')}</li>
+        <li>{tt('Enter the real total length (and width / depth if you measured them), then press “Clean up”. For finer accuracy, use “Fit with measured lengths” after.', '実物の着丈（測っていれば横幅・奥行も）を入れて「整える」を押します。さらに正確にするには、そのあと「2点の実寸で合わせる」を使います。')}</li>
       </ol>
 
       <label className="btn primary sc-pick">
@@ -79,7 +101,9 @@ export default function ScanClean({ onGlb }: { onGlb?: (f: File) => void }) {
       </label>
 
       <div className="sc-opts">
-        {num('heightCm', ['Real height (cm)', '実物の高さ（cm）'], 0.5, 0, 300, ['0 = keep the scan size', '0 ならスキャンの大きさのまま'])}
+        {num('heightCm', ['Total length / height (cm)', '着丈・全体の高さ（cm）'], 0.1, 0, 300, ['0 = keep the scan size', '0 ならスキャンの大きさのまま'])}
+        {num('widthCm', ['Overall width (cm)', '全体の横幅（cm）'], 0.1, 0, 300, ['0 = same ratio as the height', '0 なら高さと同じ比率'])}
+        {num('depthCm', ['Depth (cm)', '奥行（cm）'], 0.1, 0, 300, ['0 = same ratio', '0 なら同じ比率'])}
         <label className="sc-f">
           <span>{tt('Units in the file', 'ファイルの単位')}</span>
           <select value={o.units} onChange={(e) => set('units', e.target.value as CleanOpts['units'])}>
@@ -116,9 +140,15 @@ export default function ScanClean({ onGlb }: { onGlb?: (f: File) => void }) {
             ))}
           </div>
           <div className="row" style={{ justifyContent: 'flex-start' }}>
+            <button type="button" className="btn" aria-pressed={measure} onClick={() => setMeasure((m) => !m)}>{tt('Fit with measured lengths (2 points)', '2点の実寸で合わせる')}</button>
+          </div>
+          {measure && scan.current && <MeasureView scan={scan.current} version={ver} preset={measures} onApply={fit} />}
+          <div className="row" style={{ justifyContent: 'flex-start' }}>
+            {onSave && <button type="button" className="btn primary" disabled={busy || out.mb > 50} onClick={async () => { setSaved(tt('Saving…', '保存中…')); try { await onSave(out.file); setSaved(tt('Saved to the cloud', 'クラウドに保存しました')); } catch (e) { setSaved(tt('Could not save: ', '保存できませんでした：') + (e as Error).message); } }}>{tt(...(saveLabel || ['Save to the cloud', 'クラウドに保存']))}</button>}
             {onGlb && <button type="button" className="btn primary" disabled={busy || out.mb > 50} onClick={() => onGlb(out.file)}>{tt('Use for this piece', 'この作品に使う')}</button>}
             <button type="button" className="btn" onClick={save}>{tt('Download .glb', '.glb を保存')}</button>
           </div>
+          {saved && <p className="note">{saved}</p>}
         </>
       )}
     </div>

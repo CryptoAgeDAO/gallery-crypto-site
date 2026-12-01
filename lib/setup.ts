@@ -5,6 +5,7 @@ import { EVENTS_SQL } from './eventsSql';
 import { PASSPORT_SQL } from './passportSql';
 import { MODELS_SQL } from './modelsSql';
 import { GUIDES_SQL } from './guidesSql';
+import { SCANS_SQL } from './scansSql';
 
 export async function runSetup(): Promise<{ ok: boolean; error?: string }> {
   const url = process.env.POSTGRES_URL_NON_POOLING || process.env.POSTGRES_URL;
@@ -16,6 +17,7 @@ export async function runSetup(): Promise<{ ok: boolean; error?: string }> {
     await c.query(PASSPORT_SQL);
     await c.query(MODELS_SQL);
     await c.query(GUIDES_SQL);
+    await c.query(SCANS_SQL);
     // サーバー（service role）が秘密の表を使えるように明示
     await c.query('grant select, insert on public.gc_secrets to service_role');
     await c.query("notify pgrst, 'reload schema'");

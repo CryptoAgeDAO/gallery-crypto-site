@@ -17,6 +17,7 @@ const PhotoStudio = dynamic(() => import('@/components/PhotoStudio'), { ssr: fal
 const GraphicStudio = dynamic(() => import('@/components/GraphicStudio'), { ssr: false });
 const PatternLab = dynamic(() => import('@/components/PatternLab'), { ssr: false });
 const ScanClean = dynamic(() => import('@/components/ScanClean'), { ssr: false });
+const ScanHub = dynamic(() => import('@/components/ScanHub'), { ssr: false });
 const GuideCenter = dynamic(() => import('@/components/GuideCenter'), { ssr: false });
 import SecurityCenter from '@/components/SecurityCenter';
 import { MfaChallenge, TwoStepSettings, useAal } from '@/components/TwoStep';
@@ -896,13 +897,13 @@ export default function Admin() {
       <>
         {needPw && <PasswordForm highlight />}
         <div className="adm-tabs">
-          {([['items', tt('Archive', 'アーカイブ')], ['guides', tt('3D guides', '3D制作ガイド')], ['scan', tt('Scan clean-up', 'スキャン整形')], ['pattern', tt('Pattern maker', 'パターン')], ['graphic', tt('Graphic studio', 'グラフィック')], ['photostudio', tt('Photo studio', 'フォトスタジオ')], ['aiimport', tt('AI import', 'AI取り込み')], ['ghost', tt('Ghost mannequin', 'ゴーストマネキン')], ['photo3d', tt('Photo to 3D', '写真から3D')], ['entries', tt('Draw entries', '抽選の応募')], ['events', tt('Events', 'イベント')], ['passport', tt('Passport', 'パスポート')], ['security', tt('Security', 'セキュリティ')], ['orders', tt('Orders', '注文')], ['messages', tt('Messages', 'メッセージ')], ['settings', tt('Settings', '設定')]] as [Tab, string][]).map(([k, l]) => (
+          {([['items', tt('Archive', 'アーカイブ')], ['guides', tt('3D guides', '3D制作ガイド')], ['scan', tt('3D scan', '3Dスキャン')], ['pattern', tt('Pattern maker', 'パターン')], ['graphic', tt('Graphic studio', 'グラフィック')], ['photostudio', tt('Photo studio', 'フォトスタジオ')], ['aiimport', tt('AI import', 'AI取り込み')], ['ghost', tt('Ghost mannequin', 'ゴーストマネキン')], ['photo3d', tt('Photo to 3D', '写真から3D')], ['entries', tt('Draw entries', '抽選の応募')], ['events', tt('Events', 'イベント')], ['passport', tt('Passport', 'パスポート')], ['security', tt('Security', 'セキュリティ')], ['orders', tt('Orders', '注文')], ['messages', tt('Messages', 'メッセージ')], ['settings', tt('Settings', '設定')]] as [Tab, string][]).map(([k, l]) => (
             <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{k === 'events' && <span className="ev-badge">EVENT</span>}{l}{k === 'events' && openEvents > 0 && <sup className="ev-count">{openEvents}</sup>}</button>
           ))}
         </div>
         {tab === 'items' && <Items />}
         {tab === 'guides' && <div className="sec"><h4>{tt('3D guides (videos)', '3D制作ガイド（動画）')}</h4><GuideCenter /></div>}
-        {tab === 'scan' && <div className="sec"><h4>{tt('Scan clean-up', 'スキャン整形')}</h4><ScanClean /><p className="note">{tt('To attach the result to a piece, open the piece in Archive and use “Clean up a 3D scan” in its 3D section.', '作品に付けるときは、アーカイブで作品を開き、3Dの欄の「3Dスキャンを整える」を使ってください。')}</p></div>}
+        {tab === 'scan' && <div className="sec"><h4>{tt('3D scan → site', '3Dスキャン → サイト')}</h4><ScanHub /></div>}
         {tab === 'pattern' && <div className="sec"><h4>{tt('Pattern lab', 'パターンラボ')}</h4><PatternLab /></div>}
         {tab === 'graphic' && <div className="sec"><h4>{tt('Graphic studio', 'グラフィックスタジオ')}</h4><GraphicStudio /></div>}
         {tab === 'photostudio' && (

@@ -3663,3 +3663,14 @@ html.mv-lock,html.mv-lock body{overflow:hidden}
 .gd-ch button[aria-current=step]{border-color:#1a1917;background:#f5f3ee}
 .gd-kit{margin:8px 0 0}
 .gd-kit label{cursor:pointer}
+
+/* 3Dスキャン（クラウド） */
+.sh .sh-row { border: 1px solid rgba(127,127,127,.35); border-radius: 10px; padding: 12px; margin: 10px 0; }
+.sh .sh-head b { font-size: 1.05em; }
+.sh .sh-st { display: inline-block; font-size: .8em; padding: 2px 8px; border-radius: 999px; margin-left: 6px; background: rgba(127,127,127,.2); }
+.sh .sh-finished { background: rgba(201,168,76,.25); }
+.sh .sh-attached { background: rgba(0,229,255,.2); }
+.sh .sh-pc, .sh .sh-view { margin-top: 10px; }
+.mv .mv-tab { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: .9em; }
+.mv .mv-tab th, .mv .mv-tab td { border-bottom: 1px solid rgba(127,127,127,.3); padding: 4px 6px; text-align: left; }
+.mv .mv-canvas { margin: 8px 0; }
