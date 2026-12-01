@@ -100,15 +100,15 @@ export default function MeasureView({ scan, version, preset, onApply }: {
   };
 
   return (
-    <div className="mv">
+    <div className="gmv">
       <p className="note">{tt('Choose what you measure, then tap two points on the 3D (drag to turn). Enter the length you measured on the real piece. Three or more pairs in different directions (chest, shoulder, sleeve, length) fix width, height and depth separately.', '測る場所を選び、3Dの上で2点をタップします（ドラッグで回せます）。実物を測った長さを入れてください。向きの違う3組以上（身幅・肩幅・袖丈・着丈など）を入れると、横・高さ・奥行を別々に合わせます。')}</p>
       <div className="row" style={{ justifyContent: 'flex-start', flexWrap: 'wrap', gap: 6 }}>
         {LABELS.map((l, i) => <button key={i} type="button" className="chip" aria-pressed={label === i} onClick={() => setLabel(i)}>{tt(...l)}</button>)}
         {pending && <span className="note">{tt('Tap the second point', '2点目をタップ')}</span>}
       </div>
-      <div ref={host} className="mv-canvas" style={{ width: '100%', touchAction: 'none', borderRadius: 8, overflow: 'hidden' }} />
+      <div ref={host} className="gmv-canvas" style={{ width: '100%', touchAction: 'none', borderRadius: 8, overflow: 'hidden' }} />
       {rows.length > 0 && (
-        <table className="mv-tab"><thead><tr><th>{tt('Measure', '場所')}</th><th>{tt('On the 3D', '3Dの上')}</th><th>{tt('Real (cm)', '実物（cm）')}</th><th /></tr></thead>
+        <table className="gmv-tab"><thead><tr><th>{tt('Measure', '場所')}</th><th>{tt('On the 3D', '3Dの上')}</th><th>{tt('Real (cm)', '実物（cm）')}</th><th /></tr></thead>
           <tbody>{rows.map((q, i) => (
             <tr key={i}>
               <td>{q.label}</td><td>{now(q).toFixed(1)} cm</td>

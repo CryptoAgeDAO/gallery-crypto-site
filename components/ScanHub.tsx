@@ -85,7 +85,7 @@ export default function ScanHub() {
   const mText = (x: Measures) => MEASURE_KEYS.filter(({ k }) => x[k]).map(({ k, en, ja }) => `${tt(en, ja)} ${x[k]}cm`).join('・');
 
   if (missing) return (
-    <div className="sh">
+    <div className="gsh">
       <p>{tt('One-time setup is needed for the scan cloud.', '最初の1回だけ、スキャンのクラウドの準備が必要です。')}</p>
       <div className="row" style={{ justifyContent: 'flex-start' }}>
         <button type="button" className="btn primary" onClick={setup}>{tt('Prepare the scan cloud (once)', 'クラウドの準備（1回だけ）')}</button>
@@ -96,7 +96,7 @@ export default function ScanHub() {
   );
 
   return (
-    <div className="sh">
+    <div className="gsh">
       <ol className="sc-how">
         <li>{tt('On the iPhone: scan the piece with a scanning app (e.g. Scaniverse, Polycam or Reality Composer) and export a mesh (GLB / USDZ / OBJ).', 'iPhone：スキャンアプリ（Scaniverse・Polycam・Reality Composer など）で作品を一周撮り、メッシュ（GLB・USDZ・OBJ）で書き出します。')}</li>
         <li>{tt('Here: choose the file, enter the lengths you measured, and press Send. It goes to the cloud.', 'ここでファイルを選び、測った長さを入れて「送る」。クラウドに置かれます。')}</li>
@@ -133,9 +133,9 @@ export default function ScanHub() {
         <div className="row" style={{ justifyContent: 'flex-start' }}><button type="button" className="chip" onClick={load}>{tt('Refresh', '更新')}</button></div>
         {!rows.length && <p className="note">{tt('Nothing yet.', 'まだありません。')}</p>}
         {rows.map((r) => (
-          <div key={r.id} className="sh-row">
-            <div className="sh-head">
-              <b>{r.name}</b> <span className={`sh-st sh-${r.status}`}>{tt(...STATUS[r.status])}</span>
+          <div key={r.id} className="gsh-row">
+            <div className="gsh-head">
+              <b>{r.name}</b> <span className={`gsh-st gsh-${r.status}`}>{tt(...STATUS[r.status])}</span>
               <small> · {new Date(r.created_at).toLocaleString()} · {r.files.length} {tt('file(s)', 'ファイル')}{r.result_by ? ` · ${r.result_by === 'blender' ? 'Blender' : tt('this device', 'この端末')}` : ''}</small>
               {Object.keys(r.measures || {}).length > 0 && <div className="note">{mText(r.measures)}</div>}
               {r.item_id && <div className="note">{tt('Piece: ', '作品：')}{itemName(r.item_id)}</div>}
@@ -153,7 +153,7 @@ export default function ScanHub() {
             )}
 
             {open?.id === r.id && open.mode === 'pc' && open.code && (
-              <div className="sh-pc">
+              <div className="gsh-pc">
                 <ol className="sc-how">
                   <li>{tt('On the PC, open Blender with the GC Scan add-on (download it in “3D guides” or /kits/GC_Scan_tool.zip).', 'PC で、GC Scan アドオンを入れた Blender を開きます（「3D制作ガイド」か /kits/GC_Scan_tool.zip から入手）。')}</li>
                   <li>{tt('Copy the link code below, paste it into “Cloud link” in the GC Scan panel and press “Open from the cloud”.', '下のリンクコードをコピーし、GC Scan パネルの「クラウド連携」に貼って「クラウドから開く」を押します。')}</li>
@@ -168,7 +168,7 @@ export default function ScanHub() {
             )}
 
             {open?.id === r.id && open.mode === 'view' && open.url && (
-              <div className="sh-view">
+              <div className="gsh-view">
                 <ModelViewerLazy key={open.url} src={open.url} compact />
                 <div className="row" style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}>
                   <select defaultValue={r.item_id || ''} onChange={(e) => updateScan(r.id, { item_id: e.target.value || null }).then(load)}>
