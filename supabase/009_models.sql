@@ -29,4 +29,7 @@ create policy "models: admin updates" on storage.objects for update using (bucke
 drop policy if exists "models: admin deletes" on storage.objects;
 create policy "models: admin deletes" on storage.objects for delete using (bucket_id = 'models' and public.is_admin());
 
+-- 作品ページの見せ方（true＝3D、false＝写真の2D）
+alter table public.item_models add column if not exists show3d boolean not null default true;
+
 notify pgrst, 'reload schema';

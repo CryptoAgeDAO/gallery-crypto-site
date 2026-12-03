@@ -1,98 +1,114 @@
 'use client';
-// 管理画面：作品ごとに3Dモデル（CLO 3D から書き出した .glb）を登録・差し替え・削除する
+// 管理画面：作品の3D（1ステップ）。
+//  3Dの作り方は2つだけ：①写真のみから3D ②写真＋スキャンから3D
+//  作品ページの見せ方は 3D か 2D（写真）を選ぶ。「公開する」を押すと、変換 → 品質チェック → 公開 まで自動
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { supabase, modelUrl } from '@/lib/supabase';
+import { supabase, modelUrl, photoUrl } from '@/lib/supabase';
 import { MODELS_SQL } from '@/lib/modelsSql';
 import ModelViewerLazy from './ModelViewerLazy';
-import type { ModelInfo, ViewerApi } from './ModelViewer';
-import { tt } from './Lang';
+import type { ViewerApi } from './ModelViewer';
 import SnsExport from './SnsExport';
-const ModelCheck = dynamic(() => import('./ModelCheck'), { ssr: false });
-import dynamic from 'next/dynamic';
-const PhotoTo3D = dynamic(() => import('./PhotoTo3D'), { ssr: false });
-const AIImport = dynamic(() => import('./AIImport'), { ssr: false });
-const ScanClean = dynamic(() => import('./ScanClean'), { ssr: false });
-const PatternLab = dynamic(() => import('./PatternLab'), { ssr: false });
-type Tool = '' | 'scan' | 'pattern' | 'ai' | 'photo';
+import { tt } from './Lang';
 
-type Row = { item_id: string; path: string; name: string; bytes: number; updated_at: string };
+type Row = { item_id: string; path: string; name: string; bytes: number; updated_at: string; show3d?: boolean | null };
+type How = 'photo' | 'scan';
 const MAX = 50 * 1024 * 1024;
-const mb = (n: number) => (n / 1024 / 1024).toFixed(1) + ' MB';
+const SCAN_ACCEPT = '.glb,.gltf,.obj,.mtl,.ply,.stl,.fbx,.jpg,.jpeg,.png,.webp,.bin';
+const mb = (b: number) => `${(b / 1024 / 1024).toFixed(1)} MB`;
+const ERR: Record<string, [string, string]> = {
+  NO_GARMENT: ['The garment could not be separated from the background. Use a photo of the garment laid flat on a plain background.', '写真から服を切り抜けませんでした。無地の背景に平置きした服の写真を使ってください。'],
+  POINTS: ['The scan is a point cloud (dots). Export it as a mesh (GLB / OBJ / FBX) from the scanning app.', 'スキャンが「点の集まり」です。スキャンアプリからメッシュ（GLB・OBJ・FBX）で書き出してください。'],
+  NO_MESH: ['No shape found in the scan file.', 'スキャンファイルに形がありませんでした。'],
+  '3D_FILE': ['Choose the scan file (.glb / .obj / .ply / .stl / .fbx).', 'スキャンファイル（.glb / .obj / .ply / .stl / .fbx）を選んでください。'],
+};
 
-export default function ModelAdmin({ itemId }: { itemId?: string }) {
+export default function ModelAdmin({ itemId, photos = [] }: { itemId?: string; photos?: string[] }) {
   const db = supabase()!;
   const [row, setRow] = useState<Row | null>(null);
   const [missing, setMissing] = useState(false);
-  const [draft, setDraft] = useState<{ file: File; url: string } | null>(null);
-  const [info, setInfo] = useState<ModelInfo | null>(null);
-  const [bad, setBad] = useState('');
-  const [st, setSt] = useState('');
+  const [how, setHow] = useState<How>('photo');
+  const [front, setFront] = useState<File | null>(null);
+  const [back, setBack] = useState<File | null>(null);
+  const [scan, setScan] = useState<File[]>([]);
+  const [heightCm, setHeightCm] = useState(0);
+  const [show, setShow] = useState<'3d' | '2d'>('3d');
   const [busy, setBusy] = useState(false);
-  const [tool, setTool] = useState<Tool>('');
-  const [origin, setOrigin] = useState('file');
-  const [checkBad, setCheckBad] = useState(0);
-  const [force, setForce] = useState(false);
+  const [steps, setSteps] = useState<string[]>([]);
+  const [st, setSt] = useState('');
   const viewerApi = useRef<ViewerApi | null>(null);
 
   const load = useCallback(async () => {
     if (!itemId) return;
     const { data, error } = await db.from('item_models').select('*').eq('item_id', itemId).maybeSingle();
     if (error) {
-      // テーブルがまだない（初回）
       if (/item_models|relation|schema cache/i.test(error.message)) setMissing(true);
       else setSt(tt('Could not load: ', '読み込めませんでした：') + error.message);
       return;
     }
     setMissing(false);
-    setRow((data as Row) || null);
+    const r = (data as Row) || null;
+    setRow(r);
+    if (r) setShow(r.show3d === false ? '2d' : '3d');
   }, [db, itemId]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => () => { if (draft) URL.revokeObjectURL(draft.url); }, [draft]);
 
-  const setup = async () => {
-    setSt(tt('Setting up…', '準備中…'));
+  const setupDb = async () => {
     const { data } = await db.auth.getSession();
     const r = await fetch('/api/admin/setup-events', { method: 'POST', headers: { authorization: `Bearer ${data.session?.access_token || ''}` } });
-    const j = await r.json().catch(() => ({}));
-    if (r.ok) { setSt(tt('Ready — you can add 3D models now', '準備できました — 3Dモデルを追加できます')); setTimeout(load, 800); }
-    else setSt(tt('Automatic setup failed: ', '自動セットアップに失敗しました：') + (j.error || r.status) + tt(' — copy the setup code below and run it in Supabase.', ' — 下のコードを Supabase の SQL エディタで実行してください。'));
+    return r.ok;
+  };
+  const setup = async () => {
+    setSt(tt('Setting up…', '準備中…'));
+    if (await setupDb()) { setSt(tt('Ready', '準備できました')); setTimeout(load, 800); }
+    else setSt(tt('Automatic setup failed — copy the setup code and run it in Supabase.', '自動セットアップに失敗しました — セットアップのコードを Supabase の SQL エディタで実行してください。'));
   };
 
-  const pick = (file?: File) => {
-    setSt(''); setBad(''); setInfo(null);
-    if (!file) return;
-    const ext = (file.name.split('.').pop() || '').toLowerCase();
-    if (ext !== 'glb') { setSt(tt('Choose a .glb file. In CLO: File ▸ Export ▸ glTF 2.0 and pick GLB.', '.glb ファイルを選んでください。CLO の「ファイル ▸ エクスポート ▸ glTF 2.0」で GLB を選んで書き出します。')); return; }
-    if (file.size > MAX) { setSt(tt(`The file is ${mb(file.size)} — over 50 MB. Lower the texture size or particle distance in CLO and export again.`, `ファイルが ${mb(file.size)} あり、50MB を超えています。CLO でテクスチャの解像度を下げるか、粒子間距離を広げて書き出し直してください。`)); return; }
-    if (draft) URL.revokeObjectURL(draft.url);
-    setDraft({ file, url: URL.createObjectURL(file) });
+  // 作品の写真から選ぶ（1枚目＝正面、2枚目＝背面）
+  const usePiecePhoto = async (path: string) => {
+    const b = await (await fetch(photoUrl(path))).blob();
+    const f = new File([b], path.split('/').pop() || 'photo.jpg', { type: b.type || 'image/jpeg' });
+    if (!front || (front && back)) { setFront(f); setBack(null); } else setBack(f);
   };
 
-  // 大きさの確認（単位の間違いを見つける）
-  const scaleNote = (i: ModelInfo) => {
-    const h = Math.max(...i.size);
-    if (h > 5) return tt(`The model is ${h.toFixed(1)} units tall — the unit is probably millimetres or centimetres. In CLO's export, set Scale to metres.`, `高さが ${h.toFixed(1)} 単位あります。単位がミリかセンチになっている可能性があります。CLO の書き出し設定で「スケール」をメートルにしてください。`);
-    if (h < 0.1) return tt('The model is very small — check the export scale (metres).', 'モデルがとても小さいです。書き出しのスケール（メートル）を確認してください。');
-    return '';
+  // 見せ方だけ変える（3D ⇄ 2D）
+  const saveShow = async (v: '3d' | '2d') => {
+    setShow(v);
+    if (!row || !itemId) return;
+    let { error } = await db.from('item_models').update({ show3d: v === '3d' }).eq('item_id', itemId);
+    if (error && /show3d/i.test(error.message) && (await setupDb())) ({ error } = await db.from('item_models').update({ show3d: v === '3d' }).eq('item_id', itemId));
+    setSt(error ? tt('Error: ', 'エラー：') + error.message : v === '3d' ? tt('The piece page now opens in 3D', '作品ページは3Dで表示されます') : tt('The piece page now shows photos only', '作品ページは写真（2D）で表示されます'));
   };
 
+  const ready = how === 'photo' ? !!front : scan.length > 0;
+
+  // 公開する：変換 → 品質チェック → アップロード
   const publish = async () => {
-    if (!draft || !itemId) return;
-    setBusy(true);
-    setSt(tt('Uploading…', 'アップロード中…'));
+    if (!itemId || !ready || busy) return;
+    setBusy(true); setSt(''); setSteps([]);
+    const say = (m: [string, string]) => setSteps((s) => [...s, tt(...m)]);
     try {
+      // 3D の処理は重いので、押したときに読み込む
+      const [{ fromPhotos, fromScan }, { checkModel }] = await Promise.all([import('@/lib/make3d'), import('@/lib/modelCheck')]);
+      const file = how === 'photo' ? await fromPhotos(front!, back, heightCm, say) : await fromScan(scan, front, back, heightCm, say);
+      say(['Checking quality…', '品質をチェックしています…']);
+      const rep = await checkModel(file);
+      const bad = rep.items.filter((i) => i.level === 'bad');
+      if (file.size > MAX || bad.length) throw new Error(bad.map((b) => `${tt(...b.label)}: ${tt(...b.detail)}${b.fix ? ' — ' + tt(...b.fix) : ''}`).join(' / ') || tt('Over 50 MB', '50MB を超えています'));
+      say(['Publishing…', '公開しています…']);
       const path = `${itemId}/${crypto.randomUUID()}.glb`;
-      const up = await db.storage.from('models').upload(path, draft.file, { contentType: 'model/gltf-binary', cacheControl: '31536000' });
+      const up = await db.storage.from('models').upload(path, file, { contentType: 'model/gltf-binary', cacheControl: '31536000' });
       if (up.error) throw up.error;
-      const { error } = await db.from('item_models').upsert({ item_id: itemId, path, name: draft.file.name, bytes: draft.file.size, source: origin, updated_at: new Date().toISOString() });
+      const rec = { item_id: itemId, path, name: file.name, bytes: file.size, source: how, show3d: show === '3d', updated_at: new Date().toISOString() };
+      let { error } = await db.from('item_models').upsert(rec);
+      if (error && /show3d/i.test(error.message) && (await setupDb())) ({ error } = await db.from('item_models').upsert(rec));
       if (error) { await db.storage.from('models').remove([path]); throw error; }
       if (row?.path) await db.storage.from('models').remove([row.path]);
-      URL.revokeObjectURL(draft.url);
-      setDraft(null);
-      setSt(tt('Published — the piece now opens in 3D on the site', '公開しました — サイトの作品ページが3Dで開きます'));
+      setFront(null); setBack(null); setScan([]); setSteps([]);
+      setSt(show === '3d' ? tt('Published — the piece opens in 3D on the site', '公開しました — サイトの作品ページが3Dで開きます') : tt('Saved — the piece shows photos (2D); switch to 3D any time', '保存しました — 作品ページは写真（2D）で表示中。いつでも3Dに切り替えられます'));
       await load();
     } catch (e) {
-      setSt(tt('Error: ', 'エラー：') + (e as Error).message);
+      const k = (e as Error).message;
+      setSt(tt('Could not finish: ', 'できませんでした：') + (ERR[k] ? tt(...ERR[k]) : k));
     } finally {
       setBusy(false);
     }
@@ -109,14 +125,21 @@ export default function ModelAdmin({ itemId }: { itemId?: string }) {
     load();
   };
 
+  const fileBtn = (label: string, f: File | null, set: (f: File | null) => void, accept = 'image/*') => (
+    <label className={'btn' + (f ? ' primary' : '')} style={{ cursor: 'pointer', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+      {f ? `${label}：${f.name}` : label}
+      <input type="file" accept={accept} hidden onChange={(e) => { set(e.target.files?.[0] || null); e.target.value = ''; }} />
+    </label>
+  );
+
   return (
     <div className="sec wide m3d" style={{ gridColumn: '1/-1' }}>
-      <h4>{tt('3D model (.glb)', '3Dモデル（.glb）')}</h4>
+      <h4>{tt('3D', '3D')}</h4>
       {!itemId ? (
-        <p className="note">{tt('Save the piece first, then open it again to add its 3D model.', 'まず作品を保存し、もう一度開いてから3Dモデルを追加してください。')}</p>
+        <p className="note">{tt('Save the piece first, then open it again to add its 3D.', 'まず作品を保存し、もう一度開いてから3Dを追加してください。')}</p>
       ) : missing ? (
         <>
-          <p>{tt('One-time setup is needed before the first 3D model.', '最初の1回だけ、3Dモデル用の準備が必要です。')}</p>
+          <p>{tt('One-time setup is needed before the first 3D model.', '最初の1回だけ、3D用の準備が必要です。')}</p>
           <div className="row" style={{ justifyContent: 'flex-start' }}>
             <button type="button" className="btn primary" onClick={setup}>{tt('Prepare 3D (once)', '3Dの準備（1回だけ）')}</button>
             <button type="button" className="btn" onClick={async () => { try { await navigator.clipboard.writeText(MODELS_SQL); setSt(tt('Setup code copied', 'セットアップのコードをコピーしました')); } catch { setSt(tt('Could not copy', 'コピーできませんでした')); } }}>{tt('Copy setup code', 'セットアップのコードをコピー')}</button>
@@ -124,77 +147,71 @@ export default function ModelAdmin({ itemId }: { itemId?: string }) {
         </>
       ) : (
         <>
-          <ol>
-            <li>{tt('In CLO: File ▸ Export ▸ glTF 2.0 (GLTF/GLB), choose GLB.', 'CLO で「ファイル ▸ エクスポート ▸ glTF 2.0（GLTF/GLB）」を開き、形式は GLB。')}</li>
-            <li>{tt('Untick the avatar, choose Single Object, Thick, Combined UV + diffuse colour on texture, Scale: metres.', 'アバターのチェックを外す／単一オブジェクト／厚みあり／統合UV＋テクスチャに色を焼き込む／スケールはメートル。')}</li>
-            <li>{tt('Choose the file below, check it turns correctly, then press Publish.', '下でファイルを選び、プレビューで回して確認してから「サイトに公開」。')}</li>
-          </ol>
-          {draft ? (
-            <>
-              <p className="m3d-meta">{tt('Preview (not public yet)', 'プレビュー（まだ非公開）')} · {draft.file.name} · {mb(draft.file.size)}</p>
-              <ModelViewerLazy src={draft.url} compact onInfo={(i) => { setInfo(i); setBad(scaleNote(i)); }} onError={(m) => setBad(tt('This file could not be opened: ', 'このファイルを開けませんでした：') + m)} />
-              {info && (
-                <p className="m3d-meta">
-                  {tt('Meshes', 'メッシュ')} {info.meshes} · {tt('Triangles', '三角形')} {info.triangles.toLocaleString()} · {tt('Textures', 'テクスチャ')} {info.textures} · {tt('Size', '大きさ')} {info.size.map((v) => v.toFixed(2)).join(' × ')} m
-                </p>
-              )}
-              {bad && <p className="note" style={{ color: '#b3261e' }}>{bad}</p>}
-              <ModelCheck src={draft.file} onReport={(r) => { setCheckBad(r.items.filter((i) => i.level === 'bad').length); setForce(false); }} />
-              {checkBad > 0 && (
-                <label className="sc-chk" style={{ display: 'flex', gap: 8, fontSize: 12 }}>
-                  <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} /> {tt('I checked it — publish anyway', '確認したので、このまま公開する')}
-                </label>
-              )}
-              <div className="row" style={{ justifyContent: 'flex-start' }}>
-                <button type="button" className="btn primary" disabled={busy || !info || (checkBad > 0 && !force)} onClick={publish}>{row ? tt('Replace on the site', 'サイトの3Dを差し替える') : tt('Publish to the site', 'サイトに公開')}</button>
-                <button type="button" className="btn" disabled={busy} onClick={() => { URL.revokeObjectURL(draft.url); setDraft(null); setInfo(null); setBad(''); }}>{tt('Cancel', 'やめる')}</button>
-              </div>
-            </>
-          ) : row ? (
-            <>
-              <p className="m3d-meta">{tt('On the site', 'サイトに公開中')} · {row.name} · {mb(row.bytes)} · {new Date(row.updated_at).toLocaleDateString(tt('en-US', 'ja-JP'))}</p>
+          {row && (
+            <div className="m3d-now">
+              <p className="m3d-meta">{tt('On the site', 'サイトに公開中')} · {new Date(row.updated_at).toLocaleDateString(tt('en-US', 'ja-JP'))} · {mb(row.bytes)}</p>
               <ModelViewerLazy src={modelUrl(row.path)} compact onApi={(a) => { viewerApi.current = a; }} />
               <details className="m3d-more">
-                <summary>{tt('Quality check · images and video for social media', '品質チェック・SNS用の画像と動画')}</summary>
-                <ModelCheck src={modelUrl(row.path)} />
+                <summary>{tt('Images and video for social media', 'SNS用の画像と動画')}</summary>
                 <SnsExport api={viewerApi} name={row.name.replace(/\.glb$/i, '')} />
               </details>
-              <div className="row" style={{ justifyContent: 'flex-start' }}>
-                <label className="btn" style={{ cursor: 'pointer' }}>
-                  {tt('Replace with a new .glb', '新しい .glb に差し替える')}
-                  <input type="file" accept=".glb,model/gltf-binary" hidden onChange={(e) => { pick(e.target.files?.[0]); setOrigin('file'); e.target.value = ''; }} />
-                </label>
-                <button type="button" className="btn" disabled={busy} onClick={remove}>{tt('Remove 3D', '3Dを外す')}</button>
-              </div>
-            </>
-          ) : (
-            <div className="row" style={{ justifyContent: 'flex-start' }}>
-              <label className="btn primary" style={{ cursor: 'pointer' }}>
-                {tt('Choose a .glb file', '.glb ファイルを選ぶ')}
-                <input type="file" accept=".glb,model/gltf-binary" hidden onChange={(e) => { pick(e.target.files?.[0]); setOrigin('file'); e.target.value = ''; }} />
-              </label>
-              <span className="note">{tt('No 3D model yet · up to 50 MB', '3Dモデルはまだありません・50MBまで')}</span>
             </div>
           )}
-          {!draft && (
-            <>
-              <p className="m3d-meta">{tt('Or make the 3D here:', 'またはここで3Dをつくる：')}</p>
-              <div className="row m3d-tools" style={{ justifyContent: 'flex-start' }}>
-                {([
-                  ['scan', tt('Clean up a 3D scan', '3Dスキャンを整える')],
-                  ['pattern', tt('Pattern → sew in 3D', '型紙から3D（縫製）')],
-                  ['ai', tt('AI import (photo → 3D)', 'AI取り込み（写真→3D）')],
-                  ['photo', tt('Make 3D from photos', '写真から3Dをつくる')],
-                ] as [Tool, string][]).map(([k, l]) => (
-                  <button key={k} type="button" className={'btn' + (tool === k ? ' primary' : '')} aria-pressed={tool === k} onClick={() => setTool(tool === k ? '' : k)}>{l}</button>
-                ))}
+
+          <div className="m3d-one">
+            <fieldset>
+              <legend>{row ? tt('Make the 3D again', '3Dを作り直す') : tt('How to make the 3D', '3Dの作り方')}</legend>
+              <label className="m3d-opt">
+                <input type="radio" name={`how-${itemId}`} checked={how === 'photo'} onChange={() => setHow('photo')} />
+                <span><b>{tt('From photos only', '写真のみから3D')}</b><small>{tt('Front photo (and back, if you have it), garment laid flat on a plain background', '正面の写真（あれば背面も）。無地の背景に平置きした服')}</small></span>
+              </label>
+              <label className="m3d-opt">
+                <input type="radio" name={`how-${itemId}`} checked={how === 'scan'} onChange={() => setHow('scan')} />
+                <span><b>{tt('From photos + a 3D scan', '写真＋スキャンから3D')}</b><small>{tt('The scan gives the shape; if it has no colour, the photos give it', 'スキャンで形を、スキャンに色がなければ写真で色をつけます')}</small></span>
+              </label>
+
+              {photos.length > 0 && (
+                <div className="m3d-pics">
+                  <span className="note">{tt('Tap the piece’s photos: 1st = front, 2nd = back', '作品の写真をタップ：1枚目＝正面、2枚目＝背面')}</span>
+                  <div>
+                    {photos.slice(0, 8).map((p) => (
+                      <button key={p} type="button" onClick={() => usePiecePhoto(p)} title={p}>
+                        <img src={photoUrl(p)} alt="" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="row" style={{ justifyContent: 'flex-start' }}>
+                {fileBtn(tt('Front photo', '正面の写真'), front, setFront)}
+                {fileBtn(tt('Back photo (optional)', '背面の写真（任意）'), back, setBack)}
+                {how === 'scan' && (
+                  <label className={'btn' + (scan.length ? ' primary' : '')} style={{ cursor: 'pointer' }}>
+                    {scan.length ? `${tt('Scan', 'スキャン')}：${scan.map((f) => f.name).join(' + ')}` : tt('Scan file', 'スキャンファイル')}
+                    <input type="file" multiple accept={SCAN_ACCEPT} hidden onChange={(e) => { setScan(Array.from(e.target.files || [])); e.target.value = ''; }} />
+                  </label>
+                )}
               </div>
-            </>
-          )}
-          {!draft && tool === 'scan' && <ScanClean onGlb={(f) => { setTool(''); pick(f); setOrigin('scan'); }} />}
-          {!draft && tool === 'pattern' && <div className="m3d-lab"><PatternLab onGlb={(f) => { setTool(''); pick(f); setOrigin('pattern'); }} /></div>}
-          {!draft && tool === 'ai' && <AIImport onGlb={(f) => { setTool(''); pick(f); setOrigin('ai'); }} />}
-          {!draft && tool === 'photo' && <PhotoTo3D onGlb={(f) => { setTool(''); pick(f); setOrigin('photo'); }} />}
+              <label className="m3d-h">
+                <span>{tt('Real length (cm)', '実物の着丈（cm）')}</span>
+                <input type="number" inputMode="decimal" min={0} step={0.5} placeholder="70" value={heightCm || ''} onChange={(e) => setHeightCm(Math.max(0, Number(e.target.value) || 0))} />
+              </label>
+            </fieldset>
+
+            <fieldset>
+              <legend>{tt('On the piece page', '作品ページの見せ方')}</legend>
+              <div className="m3d-show">
+                <label><input type="radio" name={`show-${itemId}`} checked={show === '3d'} onChange={() => saveShow('3d')} /> 3D</label>
+                <label><input type="radio" name={`show-${itemId}`} checked={show === '2d'} onChange={() => saveShow('2d')} /> {tt('2D (photos)', '2D（写真）')}</label>
+              </div>
+            </fieldset>
+
+            <div className="row" style={{ justifyContent: 'flex-start' }}>
+              <button type="button" className="btn primary" disabled={!ready || busy} onClick={publish}>{busy ? tt('Working…', '処理中…') : tt('Publish', '公開する')}</button>
+              {row && <button type="button" className="btn" disabled={busy} onClick={remove}>{tt('Remove 3D', '3Dを外す')}</button>}
+            </div>
+            {steps.length > 0 && <ul className="sc-log">{steps.map((s, i) => <li key={i}>{s}</li>)}</ul>}
+          </div>
         </>
       )}
       {st && <p className="status">{st}</p>}

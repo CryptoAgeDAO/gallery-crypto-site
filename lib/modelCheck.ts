@@ -120,7 +120,7 @@ export async function checkModel(src: File | Blob | string): Promise<CheckReport
     : { key: 'holes', level: 'ok', label: ['Holes', '穴'], detail: [holes ? `${holes} small (fine)` : 'None', holes ? `小さな穴 ${holes}（問題なし）` : 'なし'] });
   // 面の傷み
   const broken = nonManifold + degenerate;
-  push(broken > Math.max(200, tris * 0.01)
+  push(broken > Math.max(500, tris * 0.2)
     ? { key: 'mesh', level: 'warn', label: ['Surface', '面の状態'], detail: [`${nonManifold.toLocaleString()} tangled edges, ${degenerate.toLocaleString()} collapsed triangles`, `絡まった辺 ${nonManifold.toLocaleString()}・つぶれた三角形 ${degenerate.toLocaleString()}`], fix: ['Run it through the scan clean-up — it welds and tidies the surface.', 'スキャン整形に通すと、点をつなぎ直して面を整えます。'] }
     : { key: 'mesh', level: 'ok', label: ['Surface', '面の状態'], detail: ['Clean', 'きれい'] });
   // 色・テクスチャ

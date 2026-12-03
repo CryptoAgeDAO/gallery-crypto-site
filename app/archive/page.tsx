@@ -17,14 +17,15 @@ async function load(): Promise<{ settings: Settings; items: Item[]; events: GcEv
     // 確定済みの来歴パスポートがある作品（テーブルがまだなければ空）
     db.from('passport_log').select('cert').eq('kind', 'seal'),
     // 3Dモデル（CLO 3D の .glb）がある作品（テーブルがまだなければ空）
-    db.from('item_models').select('item_id,path'),
+    db.from('item_models').select('*'),
   ]);
   return {
     settings: { ...DEFAULT_SETTINGS, ...(s.data || {}) },
     items: ((i.data as unknown) as Item[]) || [],
     events: ((e.data as unknown) as GcEvent[]) || [],
     sealed: Array.from(new Set(((p.data as { cert: string }[]) || []).map((r) => parseInt(r.cert.replace(/\D/g, ''), 10)).filter(Boolean))),
-    models: Object.fromEntries(((m.data as { item_id: string; path: string }[]) || []).map((r) => [r.item_id, r.path])),
+    // 見せ方が「2D（写真）」の作品は3Dを出さない
+    models: Object.fromEntries(((m.data as { item_id: string; path: string; show3d?: boolean | null }[]) || []).filter((r) => r.show3d !== false).map((r) => [r.item_id, r.path])),
   };
 }
 
