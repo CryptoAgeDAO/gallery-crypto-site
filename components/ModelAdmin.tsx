@@ -1,11 +1,13 @@
 'use client';
 // 管理画面：作品ごとに3Dモデル（CLO 3D から書き出した .glb）を登録・差し替え・削除する
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase, modelUrl } from '@/lib/supabase';
 import { MODELS_SQL } from '@/lib/modelsSql';
 import ModelViewerLazy from './ModelViewerLazy';
-import type { ModelInfo } from './ModelViewer';
+import type { ModelInfo, ViewerApi } from './ModelViewer';
 import { tt } from './Lang';
+import SnsExport from './SnsExport';
+const ModelCheck = dynamic(() => import('./ModelCheck'), { ssr: false });
 import dynamic from 'next/dynamic';
 const PhotoTo3D = dynamic(() => import('./PhotoTo3D'), { ssr: false });
 const AIImport = dynamic(() => import('./AIImport'), { ssr: false });
@@ -28,6 +30,9 @@ export default function ModelAdmin({ itemId }: { itemId?: string }) {
   const [busy, setBusy] = useState(false);
   const [tool, setTool] = useState<Tool>('');
   const [origin, setOrigin] = useState('file');
+  const [checkBad, setCheckBad] = useState(0);
+  const [force, setForce] = useState(false);
+  const viewerApi = useRef<ViewerApi | null>(null);
 
   const load = useCallback(async () => {
     if (!itemId) return;
@@ -134,15 +139,26 @@ export default function ModelAdmin({ itemId }: { itemId?: string }) {
                 </p>
               )}
               {bad && <p className="note" style={{ color: '#b3261e' }}>{bad}</p>}
+              <ModelCheck src={draft.file} onReport={(r) => { setCheckBad(r.items.filter((i) => i.level === 'bad').length); setForce(false); }} />
+              {checkBad > 0 && (
+                <label className="sc-chk" style={{ display: 'flex', gap: 8, fontSize: 12 }}>
+                  <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} /> {tt('I checked it — publish anyway', '確認したので、このまま公開する')}
+                </label>
+              )}
               <div className="row" style={{ justifyContent: 'flex-start' }}>
-                <button type="button" className="btn primary" disabled={busy || !info} onClick={publish}>{row ? tt('Replace on the site', 'サイトの3Dを差し替える') : tt('Publish to the site', 'サイトに公開')}</button>
+                <button type="button" className="btn primary" disabled={busy || !info || (checkBad > 0 && !force)} onClick={publish}>{row ? tt('Replace on the site', 'サイトの3Dを差し替える') : tt('Publish to the site', 'サイトに公開')}</button>
                 <button type="button" className="btn" disabled={busy} onClick={() => { URL.revokeObjectURL(draft.url); setDraft(null); setInfo(null); setBad(''); }}>{tt('Cancel', 'やめる')}</button>
               </div>
             </>
           ) : row ? (
             <>
               <p className="m3d-meta">{tt('On the site', 'サイトに公開中')} · {row.name} · {mb(row.bytes)} · {new Date(row.updated_at).toLocaleDateString(tt('en-US', 'ja-JP'))}</p>
-              <ModelViewerLazy src={modelUrl(row.path)} compact />
+              <ModelViewerLazy src={modelUrl(row.path)} compact onApi={(a) => { viewerApi.current = a; }} />
+              <details className="m3d-more">
+                <summary>{tt('Quality check · images and video for social media', '品質チェック・SNS用の画像と動画')}</summary>
+                <ModelCheck src={modelUrl(row.path)} />
+                <SnsExport api={viewerApi} name={row.name.replace(/\.glb$/i, '')} />
+              </details>
               <div className="row" style={{ justifyContent: 'flex-start' }}>
                 <label className="btn" style={{ cursor: 'pointer' }}>
                   {tt('Replace with a new .glb', '新しい .glb に差し替える')}

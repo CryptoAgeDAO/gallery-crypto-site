@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { autoBackground, loadLayer, selectGarment, type Layer } from './GhostMannequin';
 import { LM_LABEL, type Landmarks, type LmKey } from './pattern';
-import { calibrate, docToSVG, draft, MEASURES, parseDoc, parseDXF, parseSM2D, pxMeasures, specFrom, specFromMeasures, type MeasureKey, type PatternDoc, type Pt, type Spec } from './lab/draft';
+import { calibrate, docToSVG, draft, GARMENTS, MEASURES, parseDoc, parseDXF, parseSM2D, pxMeasures, specFrom, specFromMeasures, type MeasureKey, type PatternDoc, type Pt, type Spec } from './lab/draft';
 import { makeAvatar, AVATARS, FABRIC_PHYS, fabricOf, ellipseC, type Avatar } from './lab/sew';
 import { buildAtlas, fabricTile, type Look, type LookPrint, type LookPiece } from './lab/look';
 import { autoLandmarks as detectLandmarks } from './lab/landmarks';
@@ -58,6 +58,7 @@ export default function PatternLab({ onGlb }: { onGlb?: (f: File) => void } = {}
   const [lm, setLm] = useState<Landmarks | null>(null);
   const [real, setReal] = useState<Partial<Record<MeasureKey, number>>>({});
   const [specEdit, setSpecEdit] = useState<Spec | null>(null);
+  const [garment, setGarment] = useState('tee');
   const [imported, setImported] = useState<PatternDoc | null>(null);
   const [density, setDensity] = useState(2.5);
   // ---- 3D 縫製（CLO のような）：アバター・生地・見た目・フィット・保存 ----
@@ -117,7 +118,11 @@ export default function PatternLab({ onGlb }: { onGlb?: (f: File) => void } = {}
   const cover = useMemo(() => { if (!L) return 0; let n = 0; for (let i = 0; i < L.mask.length; i += 5) if (L.mask[i] > 127) n++; return n / (L.mask.length / 5); }, [L, ver]);
   const px = useMemo(() => (lm ? pxMeasures(lm) : null), [lm]);
   const cal = useMemo(() => (px ? calibrate(px, real) : null), [px, real]);
-  const baseSpec = useMemo(() => (lm && cal ? specFrom(lm, cal.k, real) : specFromMeasures(real)), [lm, cal, real]);
+  const baseSpec = useMemo(() => {
+    if (lm && cal) return specFrom(lm, cal.k, real);
+    const s0 = specFromMeasures(real), g = GARMENTS.find((x) => x.key === garment);
+    return g?.spec ? { ...s0, ...g.spec } : s0;
+  }, [lm, cal, real, garment]);
   const spec = specEdit || baseSpec;
   const doc = useMemo(() => imported || draft(spec), [imported, spec]);
   const body = useMemo(() => makeAvatar(av), [av]);
@@ -315,6 +320,22 @@ export default function PatternLab({ onGlb }: { onGlb?: (f: File) => void } = {}
           </div>
 
           <aside className="lab-side">
+            {!L && (
+              <>
+                <h5>{tt('What are you making?', '服の種類')}</h5>
+                <div className="lab-row lab-garments">
+                  {GARMENTS.map((g) => (
+                    <button key={g.key} type="button" className="chip" aria-pressed={garment === g.key} title={tt(...g.note)} onClick={() => {
+                      setGarment(g.key); setImported(null); setReal(g.real);
+                      setSpecEdit(null);
+                      setFabKey(g.fabric);
+                      setLook((l) => ({ ...l, tile: l.tile === 'image' ? 'image' : g.fabric, rib: g.key === 'sweat' ? true : l.rib }));
+                      setMsg(tt(`${g.en}: standard sizes filled in — change them to your piece's measurements.`, `${g.ja}：標準の寸法を入れました。作品の実寸に書き換えてください。`));
+                    }}>{J ? g.ja : g.en}</button>
+                  ))}
+                </div>
+              </>
+            )}
             <h5>{tt('Real measurements (cm)', '実寸（cm）')}</h5>
             <p className="lab-note">{tt('Measure the garment flat with a tape measure. Anything you enter is used exactly; the photo fills in the rest.', '平置きの服をメジャーで測って入れてください。入れた数値はそのまま型紙に使い、入れていない所を写真から割り出します。')}</p>
             <div className="lab-meas">

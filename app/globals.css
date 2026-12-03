@@ -3674,3 +3674,18 @@ html.mv-lock,html.mv-lock body{overflow:hidden}
 .gmv .gmv-tab { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: .9em; }
 .gmv .gmv-tab th, .gmv .gmv-tab td { border-bottom: 1px solid rgba(127,127,127,.3); padding: 4px 6px; text-align: left; }
 .gmv .gmv-canvas { margin: 8px 0; }
+/* 品質チェック */
+.mc{border:1px solid #d9d5cc;padding:10px 12px;margin:10px 0;background:#fff}
+.mc.is-bad{border-color:#b3261e}
+.mc.is-warn{border-color:#c98a1b}
+.mc-head{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 6px;font-size:13px}
+.mc-head span{color:#6b665e}
+.mc ul{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:12px}
+.mc li{display:grid;grid-template-columns:18px 1fr;gap:6px;align-items:start}
+.mc li i{font-style:normal;font-weight:700;text-align:center;border-radius:50%;width:16px;height:16px;line-height:16px;font-size:10px;color:#fff;background:#2e7d32}
+.mc li.mc-warn i{background:#c98a1b}
+.mc li.mc-bad i{background:#b3261e}
+.mc li small{display:block;color:#6b665e;margin-top:2px}
+.m3d-more{margin-top:10px}
+.m3d-more summary{cursor:pointer;font-size:13px}
+.sns{margin-top:8px}

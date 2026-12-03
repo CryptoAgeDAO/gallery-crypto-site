@@ -25,6 +25,18 @@ export type Spec = {
   sleeves: boolean;
 };
 
+// 服の種類（型紙→3D のひな形）。寸法は平置きの実寸（cm）、spec は細かい形（衿・袖ぐり）の上書き
+export type Garment = { key: string; en: string; ja: string; real: Partial<Record<MeasureKey, number>>; spec?: Partial<Spec>; fabric: string; note: [string, string] };
+export const GARMENTS: Garment[] = [
+  { key: 'tee', en: 'T-shirt', ja: 'Tシャツ', real: { length: 70, chest: 52, shoulder: 46, hem: 52, sleeve: 21, cuff: 17 }, fabric: 'jersey', note: ['Standard crew-neck tee', '標準的なクルーネック'] },
+  { key: 'big', en: 'Oversized tee', ja: 'ビッグT', real: { length: 74, chest: 62, shoulder: 58, hem: 62, sleeve: 24, cuff: 21 }, spec: { drop: 6, neckW: 9.5 }, fabric: 'jersey', note: ['Dropped shoulders, wide body', '肩が落ちた、身幅の広い形'] },
+  { key: 'long', en: 'Long-sleeve tee', ja: 'ロンT', real: { length: 70, chest: 52, shoulder: 46, hem: 52, sleeve: 62, cuff: 10 }, fabric: 'jersey', note: ['Sleeves to the wrist', '手首までの長袖'] },
+  { key: 'sweat', en: 'Sweatshirt', ja: 'スウェット', real: { length: 68, chest: 58, shoulder: 52, hem: 50, sleeve: 60, cuff: 10 }, spec: { drop: 5, neckW: 9 }, fabric: 'fleece', note: ['Fleece, ribbed cuffs and hem', '裏毛・袖口と裾にリブ'] },
+  { key: 'tank', en: 'Tank top', ja: 'タンクトップ', real: { length: 68, chest: 50, shoulder: 34, hem: 50, sleeve: 0, cuff: 0 }, spec: { neckW: 11, neckF: 13, neckB: 4, armY: 26, drop: 3, sleeves: false, sleeve: 0, cuff: 0 }, fabric: 'jersey', note: ['No sleeves, deep neck and armholes', '袖なし・深めの衿と袖ぐり'] },
+  { key: 'crop', en: 'Cropped tee', ja: 'クロップT', real: { length: 48, chest: 54, shoulder: 50, hem: 54, sleeve: 22, cuff: 18 }, fabric: 'jersey', note: ['Short body, boxy', '丈が短い箱型'] },
+  { key: 'dress', en: 'T-shirt dress', ja: 'Tシャツワンピース', real: { length: 100, chest: 54, shoulder: 47, hem: 62, sleeve: 22, cuff: 17 }, fabric: 'jersey', note: ['Knee length, flared hem', 'ひざ丈・裾が広がる'] },
+];
+
 export type MeasureKey = 'length' | 'chest' | 'shoulder' | 'hem' | 'sleeve' | 'cuff';
 export const MEASURES: { k: MeasureKey; en: string; ja: string; how: [string, string] }[] = [
   { k: 'length', en: 'Body length', ja: '着丈', how: ['Highest shoulder point to hem', '肩の一番高い所から裾まで'] },

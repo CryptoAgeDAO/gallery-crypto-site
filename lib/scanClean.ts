@@ -21,8 +21,11 @@ export type CleanOpts = {
   depthCm: number; // 奥行（0 なら高さ・横幅と同じ比率）
   tris: number; // 目標の三角形数
   maxTex: number;
+  cut?: boolean; // トルソーの首・ハンガーのフック・スタンドの棒を切る
+  holes?: boolean; // 小さな穴を埋める
+  front?: boolean; // 肩幅の向きを左右にそろえ、正面を手前に（推定）
 };
-export const DEFAULT_OPTS: CleanOpts = { units: 'auto', floor: true, keep: 0.04, smooth: 2, heightCm: 0, widthCm: 0, depthCm: 0, tris: 150000, maxTex: 2048 };
+export const DEFAULT_OPTS: CleanOpts = { units: 'auto', floor: true, keep: 0.04, smooth: 2, heightCm: 0, widthCm: 0, depthCm: 0, tris: 150000, maxTex: 2048, cut: true, holes: true, front: true };
 export const SCAN_ACCEPT = '.glb,.gltf,.obj,.mtl,.ply,.stl,.fbx,.jpg,.jpeg,.png,.webp,.bin';
 
 type Part = { pos: Float32Array; idx: Uint32Array; attrs: Record<string, THREE.BufferAttribute>; material: THREE.Material };
@@ -342,6 +345,112 @@ export function ground(s: Scan) {
 }
 export const sizeCm = (s: Scan) => bbox(s.parts).size.map((v) => Math.round(v * 1000) / 10) as [number, number, number];
 
+
+// ---------------------------------------------------------------- トルソーの首・ハンガー・スタンドを切る
+// 高さ方向に輪切りにして幅を測る。いちばん上（下）に「細い柱」があり、そこから急に服の幅に広がるなら、その柱を切る。
+// （キャップの頭頂のように少しずつ細くなる形は切らない）
+function cutPosts(s: Scan): [string, string] | null {
+  const b = bbox(s.parts);
+  const H = b.size[1]; if (H <= 0) return null;
+  const N = 100;
+  const lo = new Float64Array(N * 2).fill(Infinity), hi = new Float64Array(N * 2).fill(-Infinity);
+  for (const p of s.parts) for (let i = 0; i < p.idx.length; i++) {
+    const v = p.idx[i] * 3, k = Math.min(N - 1, Math.max(0, Math.floor(((p.pos[v + 1] - b.lo[1]) / H) * N)));
+    const x = p.pos[v], z = p.pos[v + 2];
+    if (x < lo[k * 2]) lo[k * 2] = x; if (x > hi[k * 2]) hi[k * 2] = x;
+    if (z < lo[k * 2 + 1]) lo[k * 2 + 1] = z; if (z > hi[k * 2 + 1]) hi[k * 2 + 1] = z;
+  }
+  const w = Array.from({ length: N }, (_, k) => (isFinite(lo[k * 2]) ? Math.max(hi[k * 2] - lo[k * 2], hi[k * 2 + 1] - lo[k * 2 + 1]) : 0));
+  const W = Math.max(...w);
+  const find = (from: number, dir: 1 | -1) => {
+    // from から内側へ：細い（35% 未満）区間 → 4 区間以内に 60% 以上へ広がる
+    let k = from; const narrow: number[] = [];
+    while (k >= 0 && k < N && w[k] < W * 0.35) { narrow.push(k); k += dir; }
+    if (narrow.length < 3) return null; // 3% 未満の高さなら柱ではない
+    let j = k, steps = 0;
+    while (j >= 0 && j < N && w[j] < W * 0.6 && steps < 5) { j += dir; steps++; }
+    if (!(j >= 0 && j < N && w[j] >= W * 0.6)) return null;
+    return k; // 切る位置（この区間から服）
+  };
+  const top = find(N - 1, -1), bot = find(0, 1);
+  if (top === null && bot === null) return null;
+  const yTop = top === null ? Infinity : b.lo[1] + ((top + 1) / N) * H;
+  const yBot = bot === null ? -Infinity : b.lo[1] + (bot / N) * H;
+  let n = 0;
+  for (const p of s.parts) {
+    const before = p.idx.length;
+    p.idx = filterTris(p.idx, (a, c, d) => {
+      const ys = [p.pos[a * 3 + 1], p.pos[c * 3 + 1], p.pos[d * 3 + 1]];
+      return !(ys.every((y) => y > yTop) || ys.every((y) => y < yBot));
+    });
+    n += (before - p.idx.length) / 3;
+  }
+  const what: [string, string][] = [];
+  if (top !== null) what.push(['the post above (mannequin neck / hanger hook)', '上の柱（トルソーの首・ハンガーのフック）']);
+  if (bot !== null) what.push(['the post below (stand)', '下の柱（スタンドの棒）']);
+  return [`Cut ${what.map((x) => x[0]).join(' and ')} — ${n.toLocaleString()} triangles`, `${what.map((x) => x[1]).join('と')}を切りました（三角形 ${n.toLocaleString()}）`];
+}
+
+// ---------------------------------------------------------------- 小さな穴を埋める（襟ぐり・裾・袖口のような大きな口はそのまま）
+function fillHoles(s: Scan): [string, string] | null {
+  const W = weld(s);
+  const diag = Math.max(...bbox(s.parts).size);
+  // 向きつきの辺 a→b のうち、逆向き b→a が無いものが縁
+  const dir = new Map<string, [number, number, number]>(); // key a_b → [part, 元の頂点a, 元の頂点b]
+  s.parts.forEach((p, k) => { const id = W.ids[k]; for (let i = 0; i < p.idx.length; i += 3) for (const [u, v] of [[0, 1], [1, 2], [2, 0]]) { const a = p.idx[i + u], c = p.idx[i + v]; dir.set(`${id[a]}_${id[c]}`, [k, a, c]); } });
+  const next = new Map<number, { to: number; part: number; va: number }>();
+  for (const [key, [k, a]] of dir) { const [x, y] = key.split('_').map(Number); if (!dir.has(`${y}_${x}`) && x !== y) next.set(x, { to: y, part: k, va: a }); }
+  const seen = new Set<number>();
+  let holes = 0, tris = 0;
+  const add: Map<number, number[]> = new Map();
+  for (const start of next.keys()) {
+    if (seen.has(start)) continue;
+    const loop: { w: number; part: number; va: number }[] = [];
+    let cur = start, ok = true;
+    while (true) {
+      const e = next.get(cur); if (!e || seen.has(cur)) { ok = e !== undefined && cur === start && loop.length > 0; break; }
+      seen.add(cur); loop.push({ w: cur, part: e.part, va: e.va }); cur = e.to;
+      if (loop.length > 80) { ok = false; break; }
+    }
+    if (!ok || loop.length < 3) continue;
+    let per = 0;
+    for (let i = 0; i < loop.length; i++) { const a = loop[i].w * 3, c = loop[(i + 1) % loop.length].w * 3; per += Math.hypot(W.pos[a] - W.pos[c], W.pos[a + 1] - W.pos[c + 1], W.pos[a + 2] - W.pos[c + 2]); }
+    if (per > diag * 0.12) continue; // 大きな口（襟・裾・袖口）は残す
+    const part = loop[0].part;
+    if (loop.some((l) => l.part !== part)) continue;
+    const arr = add.get(part) || [];
+    for (let i = 1; i < loop.length - 1; i++) { arr.push(loop[0].va, loop[i + 1].va, loop[i].va); tris++; }
+    add.set(part, arr); holes++;
+  }
+  for (const [k, arr] of add) { const p = s.parts[k]; const out = new Uint32Array(p.idx.length + arr.length); out.set(p.idx); out.set(arr, p.idx.length); p.idx = out; }
+  if (!holes) return null;
+  return [`Filled ${holes} small hole(s) (${tris} triangles)`, `小さな穴を ${holes} か所埋めました（三角形 ${tris}）`];
+}
+
+// ---------------------------------------------------------------- 正面を手前に（推定）
+// 肩幅（いちばん広い向き）を左右にそろえ、衿の後ろが高い（前衿が深い）ことから前後を決める
+function faceFront(s: Scan): [string, string] | null {
+  const b = bbox(s.parts);
+  let n = 0, mx = 0, mz = 0, sxx = 0, szz = 0, sxz = 0;
+  const yb = b.lo[1] + b.size[1] * 0.6;
+  for (const p of s.parts) for (let i = 0; i < p.pos.length; i += 9) { const y = p.pos[i + 1]; if (y < yb) continue; mx += p.pos[i]; mz += p.pos[i + 2]; n++; }
+  if (n < 50) return null;
+  mx /= n; mz /= n;
+  for (const p of s.parts) for (let i = 0; i < p.pos.length; i += 9) { if (p.pos[i + 1] < yb) continue; const x = p.pos[i] - mx, z = p.pos[i + 2] - mz; sxx += x * x; szz += z * z; sxz += x * z; }
+  const ang = 0.5 * Math.atan2(2 * sxz, sxx - szz); // 肩の向き（x 軸からの角度）
+  let rot = -ang;
+  transform(s.parts, new THREE.Matrix4().makeRotationY(rot));
+  // いちばん上 6% の点（後ろ衿）の奥行の位置：後ろが高いので、平均が後ろ寄り
+  const b2 = bbox(s.parts), cz = (b2.lo[2] + b2.hi[2]) / 2, yt = b2.hi[1] - b2.size[1] * 0.06;
+  let tz = 0, tn = 0;
+  for (const p of s.parts) for (let i = 0; i < p.pos.length; i += 3) if (p.pos[i + 1] > yt) { tz += p.pos[i + 2] - cz; tn++; }
+  const flip = tn > 10 && tz / tn > b2.size[2] * 0.03;
+  if (flip) { transform(s.parts, new THREE.Matrix4().makeRotationY(Math.PI)); rot += Math.PI; }
+  const deg = Math.round(((THREE.MathUtils.radToDeg(rot) % 360) + 540) % 360 - 180);
+  if (Math.abs(deg) < 2) return ['Front already facing the camera', '正面はすでに手前向きでした'];
+  return [`Turned ${deg}° so the front faces the camera (estimated from the collar)`, `正面が手前に来るよう ${deg}° 回しました（衿の高さから推定）`];
+}
+
 // ---------------------------------------------------------------- 軽くする
 async function decimate(s: Scan, target: number): Promise<[string, string]> {
   const n0 = triCount(s);
@@ -375,6 +484,9 @@ export function toObject(s: Scan): THREE.Group {
     const idx = new Uint32Array(p.idx.length); for (let i = 0; i < p.idx.length; i++) idx[i] = remap[p.idx[i]];
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeVertexNormals();
+    // テクスチャは JPEG で書き出す（PNG より数倍軽い）
+    const mt = p.material as THREE.MeshStandardMaterial;
+    if (mt.map) mt.map.userData = { ...mt.map.userData, mimeType: 'image/jpeg' };
     const m = new THREE.Mesh(geo, p.material); m.name = 'scan';
     g.add(m);
   }
@@ -393,7 +505,10 @@ export async function cleanScan(s: Scan, o: CleanOpts, step: Step): Promise<Resu
   await say(units(s, o.units));
   if (o.floor) await say(removeFloor(s));
   await say(keepMain(s, o.keep));
+  if (o.cut !== false) { const c = cutPosts(s); if (c) { await say(c); await say(keepMain(s, o.keep)); } }
+  if (o.holes !== false) await say(fillHoles(s));
   await say(smooth(s, o.smooth));
+  if (o.front !== false) await say(faceFront(s));
   await say(realSize(s, o.heightCm, o.widthCm, o.depthCm));
   ground(s);
   await say(await decimate(s, o.tris));

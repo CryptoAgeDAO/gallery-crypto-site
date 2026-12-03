@@ -8,30 +8,39 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { useLang } from './Lang';
 
 export type ModelInfo = { meshes: number; triangles: number; textures: number; size: [number, number, number] };
+export type Light = 'studio' | 'day' | 'gallery';
+// 外から使う：SNS 用の静止画と、一周回る動画
+export type ViewerApi = {
+  stills: (px: number) => Promise<Blob>; // 正面・斜め・横・後ろの 4 方向を 1 枚に
+  turntable: (sec: number, px: number, onP?: (p: number) => void) => Promise<Blob>; // 一周の動画（mp4 か webm）
+};
 
 type Props = {
   src: string; // 公開URL、または blob: URL（アップロード前の確認）
   compact?: boolean;
   onInfo?: (i: ModelInfo) => void;
   onError?: (m: string) => void;
+  onApi?: (a: ViewerApi) => void;
 };
 
-export default function ModelViewer({ src, compact, onInfo, onError }: Props) {
+export default function ModelViewer({ src, compact, onInfo, onError, onApi }: Props) {
   const { t } = useLang();
   const box = useRef<HTMLDivElement>(null);
-  const api = useRef<{ reset: () => void; spin: (v: boolean) => void; dark: (v: boolean) => void } | null>(null);
+  const api = useRef<{ reset: () => void; spin: (v: boolean) => void; light: (k: Light) => void; measure: (v: boolean) => void } | null>(null);
   const [pct, setPct] = useState(0);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [msg, setMsg] = useState('');
   const [spin, setSpin] = useState(true);
-  const [dark, setDark] = useState(false);
+  const [light, setLight] = useState<Light>('studio');
+  const dark = light === 'gallery';
+  const [meas, setMeas] = useState(false);
   const [full, setFull] = useState(false);
   const [dims, setDims] = useState<[number, number, number] | null>(null);
   const [ar, setAr] = useState<'' | 'ios' | 'android'>('');
   const [arBusy, setArBusy] = useState(false);
   const modelRef = useRef<THREE.Object3D | null>(null);
-  const cb = useRef({ onInfo, onError });
-  cb.current = { onInfo, onError };
+  const cb = useRef({ onInfo, onError, onApi });
+  cb.current = { onInfo, onError, onApi };
 
   useEffect(() => {
     const el = box.current;
@@ -89,6 +98,11 @@ export default function ModelViewer({ src, compact, onInfo, onError }: Props) {
     const ro = new ResizeObserver(resize);
     ro.observe(el);
 
+    const ink = new THREE.LineBasicMaterial({ color: 0x1a1917, depthTest: false, transparent: true, opacity: 0.85 });
+    const msize = new THREE.Vector3(1, 1, 1);
+    const measure = new THREE.Group();
+    measure.visible = false;
+    scene.add(measure);
     let model: THREE.Object3D | null = null;
     const loader = new GLTFLoader();
     loader.load(
@@ -146,6 +160,22 @@ export default function ModelViewer({ src, compact, onInfo, onError }: Props) {
         rim.position.set(-r * 2, r * 1.5, -r * 2);
         fill.position.set(-r * 2, r * 0.5, r * 2);
         controls.update();
+        // 寸法線（幅・高さ）
+        measure.clear();
+        ink.color.setHex(scene.background === bgDark ? 0xe8e4dc : 0x1a1917);
+        msize.copy(size);
+        const zf = size.z / 2 + r * 0.04, yW = size.y * 0.72, xH = size.x / 2 + r * 0.05, tk = r * 0.02;
+        const seg = (pts: number[][]) => { const g = new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(...p))); const l = new THREE.LineSegments(g, ink); l.renderOrder = 10; measure.add(l); };
+        seg([[-size.x / 2, yW, zf], [size.x / 2, yW, zf], [-size.x / 2, yW - tk, zf], [-size.x / 2, yW + tk, zf], [size.x / 2, yW - tk, zf], [size.x / 2, yW + tk, zf]]);
+        seg([[xH, 0, zf], [xH, size.y, zf], [xH - tk, 0, zf], [xH + tk, 0, zf], [xH - tk, size.y, zf], [xH + tk, size.y, zf]]);
+        const tag = (txt: string, at: number[]) => {
+          const c = document.createElement('canvas'); c.width = 256; c.height = 72;
+          const x = c.getContext('2d')!; x.fillStyle = 'rgba(255,255,255,.92)'; x.fillRect(0, 0, 256, 72); x.fillStyle = '#1a1917'; x.font = '600 34px ui-monospace, Menlo, monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 128, 38);
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+          sp.scale.set(r * 0.15, r * 0.042, 1); sp.position.set(at[0], at[1], at[2]); sp.renderOrder = 11; measure.add(sp);
+        };
+        tag(`${Math.round(size.x * 100)} cm`, [0, yW + r * 0.05, zf]);
+        tag(`${Math.round(size.y * 100)} cm`, [xH, size.y / 2, zf]);
         setState('ready');
         cb.current.onInfo?.({ meshes, triangles: Math.round(triangles), textures: tex.size, size: [size.x, size.y, size.z] });
       },
@@ -168,12 +198,71 @@ export default function ModelViewer({ src, compact, onInfo, onError }: Props) {
     api.current = {
       reset: () => { camera.position.copy(home.pos); controls.target.copy(home.target); controls.update(); },
       spin: (v) => { controls.autoRotate = v; },
-      dark: (v) => { scene.background = v ? bgDark : bgLight; (floor.material as THREE.ShadowMaterial).opacity = v ? 0.45 : 0.18; },
+      // 照明：スタジオ（明るい）・自然光（窓からの暖かい光）・ギャラリー（暗い部屋にスポット）
+      light: (k) => {
+        const L = {
+          studio: { bg: bgLight, env: 0.8, key: 1.8, kc: 0xffffff, rim: 1.1, fill: 0.4, fl: 0.18, exp: 1.0 },
+          day: { bg: new THREE.Color('#F3EEE4'), env: 1.05, key: 2.4, kc: 0xfff0d8, rim: 0.5, fill: 0.55, fl: 0.24, exp: 1.08 },
+          gallery: { bg: bgDark, env: 0.25, key: 3.2, kc: 0xfff4e6, rim: 1.6, fill: 0.08, fl: 0.45, exp: 1.0 },
+        }[k];
+        scene.background = L.bg; scene.environmentIntensity = L.env;
+        key.intensity = L.key; key.color.setHex(L.kc); rim.intensity = L.rim; fill.intensity = L.fill;
+        (floor.material as THREE.ShadowMaterial).opacity = L.fl; renderer.toneMappingExposure = L.exp;
+        ink.color.setHex(k === 'gallery' ? 0xe8e4dc : 0x1a1917);
+      },
+      measure: (v) => { measure.visible = v; },
     };
+    // 書き出し用：カメラを決めた角度に置いて描く
+    // 正方形に収まる距離で、少し上から
+    const shoot = (deg: number, px: number) => {
+      const t = home.target, v = THREE.MathUtils.degToRad(camera.fov / 2), wide = Math.max(msize.x, msize.z);
+      const flat = Math.max(msize.y / 2, wide / 2) / Math.tan(v) * 1.18 + wide / 2, a = THREE.MathUtils.degToRad(deg);
+      camera.position.set(t.x + Math.sin(a) * flat, t.y + msize.y * 0.12, t.z + Math.cos(a) * flat);
+      camera.lookAt(t);
+      renderer.setSize(px, px, false); camera.aspect = 1; camera.updateProjectionMatrix();
+      renderer.render(scene, camera);
+    };
+    const restore = () => { busy = false; resize(); camera.position.copy(home.pos); controls.target.copy(home.target); controls.update(); };
+    let busy = false;
+    cb.current.onApi?.({
+      stills: async (px) => {
+        busy = true;
+        const out = document.createElement('canvas'); out.width = out.height = px * 2;
+        const x = out.getContext('2d')!;
+        [0, 35, 90, 180].forEach((deg, i) => { shoot(deg, px); x.drawImage(renderer.domElement, (i % 2) * px, Math.floor(i / 2) * px, px, px); });
+        restore();
+        return await new Promise<Blob>((res) => out.toBlob((b) => res(b!), 'image/jpeg', 0.92));
+      },
+      turntable: async (sec, px, onP) => {
+        busy = true;
+        const cv = renderer.domElement;
+        const type = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m));
+        if (!type) { restore(); throw new Error('This browser cannot record video.'); }
+        const stream = cv.captureStream(30);
+        const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 });
+        const chunks: Blob[] = [];
+        rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+        const done = new Promise<Blob>((res) => { rec.onstop = () => res(new Blob(chunks, { type: type.split(';')[0] })); });
+        rec.start();
+        const t0 = performance.now();
+        await new Promise<void>((res) => {
+          const step = () => {
+            const p = Math.min(1, (performance.now() - t0) / (sec * 1000));
+            shoot(p * 360, px); onP?.(p);
+            if (p < 1) requestAnimationFrame(step); else res();
+          };
+          step();
+        });
+        rec.stop(); stream.getTracks().forEach((tr) => tr.stop());
+        restore();
+        return done;
+      },
+    });
 
     let raf = 0;
     const loop = () => {
       raf = requestAnimationFrame(loop);
+      if (busy) return; // 書き出し中は、書き出し側が描く
       controls.update();
       renderer.render(scene, camera);
     };
@@ -257,9 +346,10 @@ export default function ModelViewer({ src, compact, onInfo, onError }: Props) {
             {spin ? t('Pause', '停止') : t('Rotate', '回転')}
           </button>
           <button type="button" onClick={() => api.current?.reset()}>{t('Reset', 'リセット')}</button>
-          <button type="button" aria-pressed={dark} onClick={() => { const v = !dark; setDark(v); api.current?.dark(v); }}>
-            {dark ? t('Light', '明るく') : t('Studio', '暗く')}
+          <button type="button" title={t('Lighting', '照明')} onClick={() => { const k: Light = light === 'studio' ? 'day' : light === 'day' ? 'gallery' : 'studio'; setLight(k); api.current?.light(k); }}>
+            {light === 'studio' ? t('Light: studio', '照明：スタジオ') : light === 'day' ? t('Light: daylight', '照明：自然光') : t('Light: gallery', '照明：ギャラリー')}
           </button>
+          <button type="button" aria-pressed={meas} onClick={() => { const v = !meas; setMeas(v); api.current?.measure(v); }}>{t('Measure', '寸法線')}</button>
           <button type="button" aria-pressed={full} onClick={() => setFull(!full)}>{full ? t('Close', '閉じる') : t('Full screen', '全画面')}</button>
           {ar && (
             <button type="button" className="mv-ar" disabled={arBusy} onClick={openAR}>

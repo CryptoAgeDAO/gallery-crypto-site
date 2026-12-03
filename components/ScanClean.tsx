@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import ModelViewerLazy from './ModelViewerLazy';
+import ModelCheck from './ModelCheck';
 import { tt } from './Lang';
 import { cleanScan, DEFAULT_OPTS, exportGLB, loadScan, rotateScan, scaleScan, SCAN_ACCEPT, sizeCm, toObject, triCount, type CleanOpts, type Scan } from '@/lib/scanClean';
 import type { Measures } from '@/lib/scanCloud';
@@ -114,6 +115,9 @@ export default function ScanClean({ onGlb, initialFiles, measures, onSave, saveL
         {num('smooth', ['Smooth the surface', '表面をならす'], 1, 0, 10, ['0 = off', '0 でしない'])}
         {num('keep', ['Remove bits smaller than', 'これより小さい破片を消す'], 0.01, 0, 0.5, ['share of the main part', '本体に対する割合'])}
         <label className="sc-f sc-chk"><input type="checkbox" checked={o.floor} onChange={(e) => set('floor', e.target.checked)} /> {tt('Remove the floor / table and straighten', '床・台を消して真っすぐに')}</label>
+        <label className="sc-f sc-chk"><input type="checkbox" checked={o.cut !== false} onChange={(e) => set('cut', e.target.checked)} /> {tt('Cut a mannequin neck, hanger hook or stand post', 'トルソーの首・ハンガーのフック・スタンドの棒を切る')}</label>
+        <label className="sc-f sc-chk"><input type="checkbox" checked={o.holes !== false} onChange={(e) => set('holes', e.target.checked)} /> {tt('Fill small holes (the neck, hem and cuffs stay open)', '小さな穴を埋める（襟ぐり・裾・袖口はそのまま）')}</label>
+        <label className="sc-f sc-chk"><input type="checkbox" checked={o.front !== false} onChange={(e) => set('front', e.target.checked)} /> {tt('Turn the front to face the camera (estimated)', '正面を手前に向ける（推定）')}</label>
       </div>
 
       <div className="row" style={{ justifyContent: 'flex-start' }}>
@@ -128,6 +132,7 @@ export default function ScanClean({ onGlb, initialFiles, measures, onSave, saveL
       {out && (
         <>
           <ModelViewerLazy key={out.url} src={out.url} compact />
+          <ModelCheck src={out.file} />
           <p className="m3d-meta">{out.file.name} · {out.mb.toFixed(1)} MB · {tt('Triangles', '三角形')} {out.tris.toLocaleString()} · {tt('W × H × D', '幅 × 高さ × 奥行')} {out.size.join(' × ')} cm</p>
           {out.mb > 50 && <p className="note" style={{ color: '#b3261e' }}>{tt('Over 50 MB — lower the triangles and clean up again.', '50MB を超えています。三角形の数を下げてもう一度「整える」を押してください。')}</p>}
           <div className="sc-turn">
