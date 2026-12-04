@@ -142,7 +142,6 @@ export default function GalleryClient({ initial }: { initial: ShopItem[] }) {
         </button>
       )}
       {/* スキャンの台：スタジオでスキャンして、ここに立体のまま並べる */}
-      {st.ready && !cur && !st.walking && g?.key === 'scan' && <a className="gr-scanbtn" href="/studio#scan">{t('Scan a piece →', 'スキャンして並べる →')}</a>}
       {st.walking && !cur && (
         <>
           <Stick onMove={(x, y) => api.current?.stick?.(x, y)} />
