@@ -214,6 +214,12 @@ export async function anchorPending(extraLeaves: string[] = []): Promise<{ ancho
       if (!up.error) anchor = up.data as Anchor;
     }
   }
+  // 同じメモを Bitcoin にも（OpenTimestamps・無料）。間に合わなければ毎日の自動処理で取りに行く
+  try {
+    const { stampAnchor } = await import('./otsServer');
+    const ots = await stampAnchor(anchor, 6000);
+    if (ots) anchor = { ...anchor, ots } as Anchor;
+  } catch {}
   if (logRows.length) await db().from('passport_log').update({ anchor_id: anchor.id }).in('id', logRows.map((r) => r.id));
   if (keyRows.length) await db().from('passport_keys').update({ anchor_id: anchor.id }).in('id', keyRows.map((r) => r.id));
   return { anchor, count: leaves.length, address, chain: NET, xrpl: xr, balance: (await conn.getBalance(kp.publicKey)) / web3.LAMPORTS_PER_SOL };

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { issuerConfigured } from '@/lib/passportServer';
 import { dailySnapshot } from '@/lib/backup';
+import { maintainOts } from '@/lib/otsServer';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,7 +16,10 @@ export async function GET(req: Request) {
   if (!issuerConfigured()) return NextResponse.json({ skipped: 'not configured' });
   try {
     // 毎日：署名つき記録のスナップショットを非公開の保管庫に保存し、まだ刻んでいない記録と一緒に Solana に刻む
-    return NextResponse.json(await dailySnapshot());
+    const snap = await dailySnapshot();
+    // 毎日：Bitcoin の時刻の証明を取り、確定したかを確かめる（失敗しても他の処理には影響しない）
+    const bitcoin = await maintainOts().catch((e) => ({ error: (e as Error).message }));
+    return NextResponse.json({ ...snap, bitcoin });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }

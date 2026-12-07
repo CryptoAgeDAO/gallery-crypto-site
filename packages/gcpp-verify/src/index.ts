@@ -1,6 +1,7 @@
 // gcpp-verify — check a GCPP/2 passport bundle without trusting the issuer's servers.
 export * from './protocol.js';
 export * from './anchors.js';
+export * from './ots.js';
 import { checkOk, verifyKeyring, verifyLog, type SignedEntry, type SignedKey } from './protocol.js';
 import { verifyAnchor, type Anchor, type AnchorResult } from './anchors.js';
 
@@ -21,17 +22,17 @@ export type Report = {
  * - pin `issuer` (base58 Ed25519 / Solana address) and `genesis` (keyring root hash) from a source you trust
  * - set `anchors: true` to also look the anchors up on Solana / XRPL over public RPC
  */
-export async function verifyBundle(b: Bundle, opts: { issuer?: string; genesis?: string; anchors?: boolean; fetch?: typeof fetch } = {}): Promise<Report> {
+export async function verifyBundle(b: Bundle, opts: { issuer?: string; genesis?: string; anchors?: boolean; bitcoin?: boolean; fetch?: typeof fetch } = {}): Promise<Report> {
   const kr = verifyKeyring(b.keyring || [], b.issuer);
   const lg = verifyLog(b.entries || [], b.issuer, kr.keys);
   const anchors: Report['anchors'] = [];
   if (opts.anchors) {
     const hashes = (b.entries || []).map((e) => e.hash);
-    for (const a of b.anchors || []) anchors.push({ tx: a.tx, chain: a.chain, ...(await verifyAnchor(a, { hashes, solanaSigner: b.issuer, fetch: opts.fetch })) });
+    for (const a of b.anchors || []) anchors.push({ tx: a.tx, chain: a.chain, ...(await verifyAnchor(a, { hashes, solanaSigner: b.issuer, bitcoin: opts.bitcoin, fetch: opts.fetch })) });
   }
   const issuerPinned = opts.issuer ? opts.issuer === b.issuer : null;
   const genesisPinned = opts.genesis ? opts.genesis === kr.genesis : null;
-  const anchorsOk = anchors.every((a) => a.rootOk && a.solana?.found !== false);
+  const anchorsOk = anchors.every((a) => a.rootOk && a.solana?.found !== false && (!a.bitcoin || (a.bitcoin.digestOk && a.bitcoin.blocks.every((x) => x.ok || x.error === 'not checked'))));
   return {
     ok: kr.ok && lg.ok && issuerPinned !== false && genesisPinned !== false && anchorsOk,
     cert: b.cert,

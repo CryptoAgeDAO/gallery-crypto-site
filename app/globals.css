@@ -3705,3 +3705,25 @@ html.mv-lock,html.mv-lock body{overflow:hidden}
 .m3d-show{display:flex;gap:18px;font-size:14px}
 .m3d-show label{display:flex;gap:6px;align-items:center;cursor:pointer}
 .m3d-now{margin-bottom:6px}
+
+/* 来歴証明書（印刷用・A4 1枚） */
+.cert{max-width:820px;margin:0 auto;padding:40px 28px 60px;background:#fbfaf6;color:#111;font-family:'Noto Sans JP',system-ui,sans-serif;font-size:13px;line-height:1.6}
+.cert h1{font-family:'Cormorant Garamond',serif;font-weight:500;font-size:34px;margin:2px 0 0;letter-spacing:.01em}
+.cert h2{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#555;margin:22px 0 6px;font-weight:500}
+.cert-head{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;border-bottom:1px solid #111;padding-bottom:18px}
+.cert-brand{font-family:'Archivo',sans-serif;font-weight:800;letter-spacing:.32em;font-size:12px;margin:0}
+.cert-no{font-family:'JetBrains Mono',monospace;font-size:15px;margin:6px 0 0}
+.cert-qr{width:112px;flex:none}.cert-qr svg{width:100%;height:auto;display:block}
+.cert-item{padding:12px 0 4px}.cert-item p{margin:2px 0}
+.cert-title{font-size:18px;font-weight:500}
+.cert-grid{display:grid;grid-template-columns:1fr;gap:0}
+.cert-mono{font-family:'JetBrains Mono',monospace;font-size:11px;word-break:break-all;color:#111}
+.cert a.cert-mono{text-decoration:none;border-bottom:1px solid #bbb}
+.cert-table{width:100%;border-collapse:collapse;font-size:12px}
+.cert-table th,.cert-table td{border-top:1px solid #ccc;padding:7px 6px;text-align:left;vertical-align:top}
+.cert-table th{font-weight:500;color:#555;font-size:11px}
+.cert-how ol{margin:4px 0 0;padding-left:20px}.cert-how li{margin:3px 0}
+.cert-fine{color:#666;font-size:11px;margin-top:14px}
+.cert-print{margin-top:22px;background:#111;color:#fbfaf6;border:0;border-radius:999px;padding:10px 22px;font:inherit;cursor:pointer}
+@media (max-width:600px){.cert{padding:24px 16px}.cert-head{flex-direction:column}.cert-qr{width:96px}.cert-table td:first-child .cert-mono{display:none}}
+@media print{.cert{padding:0;background:#fff;max-width:none}.cert-print{display:none}@page{size:A4;margin:14mm}}

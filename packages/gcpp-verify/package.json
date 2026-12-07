@@ -1,7 +1,7 @@
 {
   "name": "gcpp-verify",
-  "version": "0.1.0",
-  "description": "Reference verifier for GCPP/2 (Gallery Crypto Provenance Protocol): dual-signed provenance records for physical objects, anchored on Solana and mirrored to the XRP Ledger.",
+  "version": "0.2.0",
+  "description": "Reference verifier for GCPP/2 (Gallery Crypto Provenance Protocol): dual-signed provenance records for physical objects, anchored on Solana, mirrored to the XRP Ledger and timestamped in Bitcoin (OpenTimestamps).",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -21,7 +21,7 @@
     "typescript": "5.6.3",
     "@types/node": "20.17.6"
   },
-  "keywords": ["provenance", "nfc", "solana", "xrpl", "digital-product-passport", "authenticity", "verification", "ed25519", "p256", "merkle"],
+  "keywords": ["provenance", "nfc", "solana", "xrpl", "digital-product-passport", "authenticity", "verification", "ed25519", "p256", "merkle", "opentimestamps", "bitcoin"],
   "repository": { "type": "git", "url": "https://github.com/CryptoAgeDAO/gallery-crypto-site", "directory": "packages/gcpp-verify" },
   "engines": { "node": ">=18" }
 }

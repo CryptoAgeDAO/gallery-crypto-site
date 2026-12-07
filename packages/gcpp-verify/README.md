@@ -44,6 +44,7 @@ AUTHENTIC RECORD  GC-DEMO-1 (demo)
 | Flag | Meaning |
 |---|---|
 | `--anchors` | Also look each anchor up on Solana / XRPL over public RPC. |
+| `--bitcoin` | Also check each anchor's OpenTimestamps proof against Bitcoin block headers (Blockstream's public Esplora API). Implies `--anchors`. |
 | `--issuer <base58>` | Fail unless the bundle's issuer equals this key. Get it from a source you trust, such as the issuer's `/.well-known/gc-issuer.json` or a printed card. |
 | `--genesis <hex>` | Fail unless the founder keyring's first key hash equals this value. |
 | `--keyring <file\|url>` | Keyring for compact proofs (the issuer's `/api/keyring`). |
@@ -103,3 +104,8 @@ The fixtures in `test/fixtures` were generated with a throwaway local test key, 
 ## License
 
 Apache-2.0
+
+## Bitcoin timestamps (OpenTimestamps)
+
+Every anchor memo (`GCPP/2 root:<root> n:<count>`) is also stamped into Bitcoin through the free public OpenTimestamps calendars. The bundle carries the standard `.ots` proof in base64 (`anchors[].ots`). This package reads and writes `.ots` files itself (`parseOtsFile`, `otsFile`, `stamp`, `upgrade`, `verifyBitcoin`), tested byte-for-byte against the reference examples. To check with the official client instead, save the memo text and the proof from `/api/ots/<anchor id>?file=1` and `/api/ots/<anchor id>`, then run `ots verify <file>.ots`.
+

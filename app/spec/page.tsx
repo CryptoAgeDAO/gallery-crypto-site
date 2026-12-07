@@ -18,7 +18,7 @@ export default function Spec() {
   const t = makeT(lang);
   const ja = lang === 'ja';
   return (
-    <MoShell title={t('One record. Two signatures. One chain.', '1つの記録、2つの署名、1本のつながり。')} kicker={t('Specification · GCPP/2 · Oct 2026', '仕様書 · GCPP/2 · 2026年10月')}>
+    <MoShell title={t('One record. Two signatures. One chain.', '1つの記録、2つの署名、1本のつながり。')} kicker={t('Specification · GCPP/2 · Dec 2026 · with GCPP/3 timestamps', '仕様書 · GCPP/2 · 2026年12月 · GCPP/3 の時刻の証明つき')}>
       <p className="mo-lead">
         {t('GCPP (Gallery Crypto Provenance Protocol) proves where a one-of-a-kind object came from, what it is made of and everything that happened to it — in a form anyone can check, forever, without trusting Gallery Crypto, a marketplace or any single blockchain. It is small enough to fit on an NFC tag.', 'GCPP（Gallery Crypto Provenance Protocol）は、一点ものの実物がどこから来て、何でできていて、何が起きたかを証明します。Gallery Crypto もマーケットプレイスも、特定のブロックチェーンも信用せずに、誰でも、いつまでも確かめられる形で。NFCタグに収まるほど小さな仕組みです。')}
       </p>
@@ -70,8 +70,14 @@ active(k, t) = added(k) <= t  and  (not revoked  or  revoked(k) > t)`}</Code>
       <h2 className="pl-h">4 · {t('Anchor (optional)', '刻印（任意）')}</h2>
       <Code>{`leaves = hashes not yet anchored (records, keyring changes, daily snapshot fingerprint)
 level  = sort(leaves); while len > 1: level = [ sha256(a + b) for each pair (last one paired with itself) ]
-memo   = "GCPP/2 root:<root> n:<count>"   →  Solana Memo program, signed by the issuer key`}</Code>
-      <p>{t('Anchors are written right after every change and once a day. The chain adds an outside timestamp; the proof never depends on it.', '刻印は変更のすぐあとと、毎日1回書き込みます。チェーンは外部の日時の証明を加えるもので、証明そのものはチェーンに頼りません。')}</p>
+memo   = "GCPP/2 root:<root> n:<count>"   →  Solana Memo program, signed by the issuer key
+                                           →  XRP Ledger: AccountSet memo (MemoType "gcpp/2") from the issuer-derived account
+                                           →  Bitcoin: OpenTimestamps proof of sha256(memo) — free public calendars, no account
+
+ots    = standard .ots file (base64 in the bundle, binary at /api/ots/<anchor id>)
+check  : save the memo text as a file (/api/ots/<id>?file=1), then  ots verify <file>.ots
+         or: walk the ops from sha256(memo) to each Bitcoin attestation and compare with that block's merkle root`}</Code>
+      <p>{t('Anchors are written right after every change and once a day, to three independent chains. Any one of them is enough to show the records existed by then; the proof itself never depends on a chain. A Bitcoin timestamp is pending for a few hours, then the daily job completes it.', '刻印は変更のすぐあとと毎日1回、互いに独立した3つのチェーンに書き込みます。どれか1つが残っていれば、記録がその時点で存在したことを示せます。証明そのものはチェーンに頼りません。Bitcoin の時刻の証明は数時間の確定待ちのあと、毎日の自動処理で完成します。')}</p>
 
       <h2 className="pl-h">5 · {t('Offline proof — 174 bytes', 'オフラインの証明 — 174バイト')}</h2>
       <div className="tablewrap">
@@ -110,7 +116,7 @@ memo   = "GCPP/2 root:<root> n:<count>"   →  Solana Memo program, signed by th
             <tr><td>{t('Keyring', '鍵の台帳')}</td><td>{t('New devices only with an active key or the offline recovery key file.', '新しい端末は、有効な鍵かオフラインの復旧鍵ファイルがある場合だけ追加できます。')}</td></tr>
             <tr><td>{t('Append-only storage', '追記のみの保存')}</td><td>{t('The database refuses edits and deletes of signed records and key changes.', 'データベースは、署名済みの記録や鍵の変更の書き換え・削除を拒みます。')}</td></tr>
             <tr><td>{t('NFC tap', 'NFCタップ')}</td><td>{t('Each tap is checked on the server: the chip’s AES-CMAC one-time code (NTAG 424 DNA SUN) and a counter that must rise. Keys are per tag.', 'タップのたびにサーバーで確かめます。チップの AES-CMAC の使い捨てコード（NTAG 424 DNA の SUN）と、増えていなければならない回数。鍵はタグごとに異なります。')}</td></tr>
-            <tr><td>{t('Anchors', '刻印')}</td><td>{t('Public timestamps on Solana after every change and daily.', '変更のたびと毎日、Solana に公開の日時の証明を残します。')}</td></tr>
+            <tr><td>{t('Anchors', '刻印')}</td><td>{t('Public timestamps on Solana, the XRP Ledger and Bitcoin after every change and daily.', '変更のたびと毎日、Solana・XRP Ledger・Bitcoin に公開の日時の証明を残します。')}</td></tr>
             <tr><td>{t('Backups', 'バックアップ')}</td><td>{t("Daily snapshot to private storage; encrypted full backup (AES-256-GCM, PBKDF2 600k) made on the owner's device; verified restore that only adds what is missing.", '毎日、非公開の保管場所にスナップショット。暗号化した完全バックアップ（AES-256-GCM、PBKDF2 60万回）は持ち主の端末で作成。復元は検証したうえで、足りない分だけを追加します。')}</td></tr>
           </tbody>
         </table>
@@ -125,12 +131,18 @@ memo   = "GCPP/2 root:<root> n:<count>"   →  Solana Memo program, signed by th
 plaintext = { "format":"gc-backup/1", "issuer":"…", "tables": { …every table… } }`}</Code>
       <p>{t('Keep three copies in two places: a USB stick, a second cloud, and the passphrase on paper next to the recovery key — never in the same place as the file.', '3つの控えを2か所に：USBメモリ、別のクラウド、そしてパスフレーズは紙に書いて復旧鍵のそばに。ファイルと同じ場所には置かないでください。')}</p>
 
-      <h2 className="pl-h">9 · {t('Next — GCPP/3', '次 — GCPP/3')}</h2>
+      <h2 className="pl-h">9 · {t('Proof file and certificate', '証明ファイルと証明書')}</h2>
+      <p>{ja ? <>実物ごとの証明一式（<span className="pp-mono">/api/passport/&lt;cert&gt;?download=1</span>）は、記録・鍵の台帳・3つのチェーンの刻印・Bitcoin の .ots をすべて含む1つのファイルです。持ち主が保存しておけば、サイトがなくなっても検証ツールだけで確かめられます。印刷用の証明書（<span className="pp-mono">/passport/&lt;cert&gt;/certificate</span>）は、証明の在りかと確かめ方を紙に残すためのもので、紙そのものは証明ではありません。</> : <>Each object&apos;s bundle (<span className="pp-mono">/api/passport/&lt;cert&gt;?download=1</span>) is one file holding the records, the keyring, the anchors on all three chains and the Bitcoin .ots proofs. An owner who keeps it can verify with the open verifier alone, even if this site is gone. The printable certificate (<span className="pp-mono">/passport/&lt;cert&gt;/certificate</span>) records where the proof lives and how to check it; the paper itself is not the proof.</>}</p>
+
+      <h2 className="pl-h">10 · {t('Next — the rest of GCPP/3 (100-year design)', '次 — GCPP/3 の残り（100年の設計）')}</h2>
+      <p>{t('Designed, not yet live. Each step is added on top of rules 1–3, so nothing already signed changes.', '設計済みで、まだ動いていません。どれもルール1〜3の上に足すので、すでに署名した記録は変わりません。')}</p>
       <ol className="pl-road">
-        <li><b>{t('Chip', 'チップ')}</b> {t("Taps are already checked on the server (/tap). GCPP/3 adds the chip's one-time code to the proof itself, so the tap can be re-checked by anyone later.", 'タップは今もサーバーで確かめています（/tap）。GCPP/3 では、チップの使い捨てコードを証明そのものに加え、あとから誰でもタップを確かめ直せるようにします。')}</li>
-        <li><b>{t('Dealers', 'ディーラー')}</b> {t('Dealers and artists hold their own keys and co-sign their own events (“sourced”, “processed”) — provenance signed by the people who made it.', 'ディーラーやアーティストが自分の鍵を持ち、自分の出来事（「入手」「加工」）に連名で署名します。来歴を、それをつくった人たち自身が署名します。')}</li>
-        <li><b>{t('Owners', '所有者')}</b> {t('Owners re-scan and add wear with their own key; the record grows with the object.', '所有者が再スキャンし、自分の鍵で着用感を追加します。記録は実物とともに育ちます。')}</li>
-        <li><b>{t('Post-quantum', '耐量子')}</b> {t('A third signature (ML-DSA) can be added without changing rules 1–3.', 'ルール1〜3を変えずに、3つ目の署名（ML-DSA）を加えられます。')}</li>
+        <li><b>{t('Post-quantum', '耐量子')}</b> {t('A third, hash-based signature (SLH-DSA, NIST FIPS 205) from an offline key, so records stay unforgeable even if Ed25519 and P-256 fall to quantum computers.', 'ネットにつながない鍵による、ハッシュ型の3つ目の署名（SLH-DSA・NIST FIPS 205）。Ed25519 と P-256 が量子コンピューターで破られても、記録を偽造できないようにします。')}</li>
+        <li><b>{t('Renewal', '更新')}</b> {t('Before an algorithm weakens, the whole earlier evidence is re-timestamped under a stronger one, in the manner of RFC 4998 evidence records.', '暗号が弱まる前に、それまでの証明をまるごと、より強い暗号で刻み直します（RFC 4998 の証拠記録の方式）。')}</li>
+        <li><b>{t('Witnesses', '立会い')}</b> {t('Dealers, the atelier and independent appraisers co-sign their own events with their own keys; each record shows how many independent parties stand behind it.', 'ディーラー・アトリエ・独立した鑑定人が、自分の出来事に自分の鍵で連名署名します。各記録に、何人の独立した立会いがあるかを表示します。')}</li>
+        <li><b>{t('Physical fingerprint as the key', '実物の指紋を鍵に')}</b> {t('NFC chips are rated for decades, not centuries. A tag can be replaced only with a fingerprint match and two witnesses, and the replacement is itself a signed record.', 'NFCチップの寿命は数十年で、100年ではありません。タグの交換は、指紋の照合と2人の立会いがあるときだけ認め、交換そのものも署名つきの記録にします。')}</li>
+        <li><b>{t('Material lineage', '素材の系譜')}</b> {t('A piece remade from vintage links to the records of the garments it came from.', 'ヴィンテージから作り直した作品は、素材になった一着の記録とつながります。')}</li>
+        <li><b>{t('Sealed chapters', '封印された章')}</b> {t('Statements or archive material committed today by hash and opened years later on a set date.', '言葉や資料を今日ハッシュだけ刻み、何年も後の決まった日に開きます。')}</li>
       </ol>
       <p className="mo-fine">{t('This specification is published so that anyone can verify, mirror or re-implement it. © Gallery Crypto, Tokyo.', 'この仕様書は、誰でも検証・複製・再実装できるように公開しています。© Gallery Crypto（東京）')}</p>
     </MoShell>

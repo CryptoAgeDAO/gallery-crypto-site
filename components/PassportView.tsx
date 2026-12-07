@@ -3,6 +3,7 @@
 // 来歴パスポートの表示と、ブラウザだけで行う検証（サーバーもブロックチェーンも信用しなくてよい）
 import { useEffect, useMemo, useState } from 'react';
 import { DPP_SECTIONS, eventLabel, type Composition, type PhotoHash } from '@/lib/dpp';
+import { fromBase64, parseOtsFile, summary as otsSummary, verifyBitcoin } from '@/lib/ots';
 import { checkOk, explorerAddr, explorerTx, keyId, merkleRoot, rpcFor, verifyKeyring, verifyLog, type Anchor, type Check, type KeyState, type SignedEntry } from '@/lib/gcpp';
 import type { PassportBundle } from '@/lib/passportPublic';
 import GcIcon, { type IconName } from './GcIcon';
@@ -116,7 +117,52 @@ function AnchorCheck({ a, hashes }: { a: Anchor; hashes: string[] }) {
         <a className="mo-btn small ghost" href={explorerTx(a.tx, a.chain)} target="_blank" rel="noopener noreferrer">{t('Explorer ↗', 'エクスプローラー ↗')}</a>
       </div>
       {msg && <p className={st === 'ok' ? 'pp-good' : 'pp-bad'}>{msg}</p>}
+      <BitcoinCheck a={a} />
     </div>
+  );
+}
+
+// 同じ刻印を Bitcoin にも（OpenTimestamps）。確定すると、ブロックの見出しと照合できる
+function BitcoinCheck({ a }: { a: Anchor }) {
+  const { t } = useLang();
+  const [st, setSt] = useState<'idle' | 'busy' | 'ok' | 'ng'>('idle');
+  const [msg, setMsg] = useState('');
+  if (!a.ots) return <p className="pp-fine">{t('Bitcoin timestamp: requested — it appears here within a day.', 'Bitcoin の時刻の証明：依頼中です。1日以内にここに表示されます。')}</p>;
+  let height: number | null = a.btc_height ?? null;
+  let pending = 0;
+  try {
+    const { digest, node } = parseOtsFile(fromBase64(a.ots));
+    const s = otsSummary(node, digest);
+    pending = s.pending.length;
+    if (!height && s.bitcoin.length) height = Math.min(...s.bitcoin.map((b) => b.height));
+  } catch {}
+  const run = async () => {
+    setSt('busy');
+    try {
+      const { digest, node } = parseOtsFile(fromBase64(a.ots!));
+      const r = await verifyBitcoin(node, digest);
+      const good = r.length > 0 && r.every((x) => x.ok);
+      const when = r.find((x) => x.time)?.time;
+      setSt(good ? 'ok' : 'ng');
+      setMsg(good ? t(`Matches Bitcoin block ${r[0].height}${when ? ` (${new Date(when * 1000).toISOString().slice(0, 10)})` : ''}. This record existed on that day.`, `Bitcoin のブロック ${r[0].height}${when ? `（${new Date(when * 1000).toISOString().slice(0, 10)}）` : ''}と一致しました。この記録はその日に存在していました。`) : t('The block header did not match.', 'ブロックの見出しと一致しませんでした。'));
+    } catch {
+      setSt('ng');
+      setMsg(t('Could not reach a Bitcoin explorer right now.', 'いま Bitcoin のエクスプローラーにつながりません。'));
+    }
+  };
+  return (
+    <>
+      <p>
+        {t('Bitcoin timestamp', 'Bitcoin の時刻の証明')}{' '}
+        {height ? <><Mark ok /> {t(`in block ${height}`, `ブロック ${height} で確定`)}</> : <span className="pp-fine">{t(`waiting for Bitcoin (${pending} calendar${pending === 1 ? '' : 's'}) — usually a few hours`, `Bitcoin での確定待ち（カレンダー ${pending} か所）。通常は数時間です`)}</span>}
+      </p>
+      <div className="pp-row">
+        {height && <button className="mo-btn small" onClick={run} disabled={st === 'busy'}>{st === 'busy' ? t('Asking Bitcoin…', 'Bitcoin に確認中…') : t('Check on Bitcoin', 'Bitcoin で確かめる')}</button>}
+        <a className="mo-btn small ghost" href={`/api/ots/${a.id}?file=1`}>{t('Stamped text', '刻んだ文字列')}</a>
+        <a className="mo-btn small ghost" href={`/api/ots/${a.id}`}>.ots</a>
+      </div>
+      {msg && <p className={st === 'ok' ? 'pp-good' : 'pp-bad'}>{msg}</p>}
+    </>
   );
 }
 
@@ -318,10 +364,11 @@ export default function PassportView({ b, qr, url, offlineQr, offlineUrl, tapped
 
           <section className="pp-box">
             <h2>{t('Keep the proof', '証明を保存する')}</h2>
-            <p>{t('Download the full proof. It verifies with the public key alone — even if this website disappears.', '証明一式をダウンロードできます。このサイトがなくなっても、公開鍵だけで確かめられます。')}</p>
+            <p>{t('Download the full proof. It verifies with the public key alone — even if this website disappears. Its timestamps live on Solana, the XRP Ledger and Bitcoin.', '証明一式をダウンロードできます。このサイトがなくなっても、公開鍵だけで確かめられます。時刻の証明は Solana・XRP Ledger・Bitcoin に残ります。')}</p>
             <div className="pp-row">
               <button className="mo-btn small" onClick={download}>{t('Download proof', '証明をダウンロード')}</button>
               <a className="mo-btn small ghost" href={`/api/passport/${b.cert}`} target="_blank" rel="noopener noreferrer">JSON</a>
+              <a className="mo-btn small ghost" href={`/passport/${b.cert}/certificate`} target="_blank" rel="noopener noreferrer">{t('Printable certificate', '印刷用の証明書')}</a>
             </div>
             {url && <p className="pp-fine">{t('NFC tap or QR opens', 'NFCタップやQRで開くページ：')} <span className="pp-mono">{url.replace(/^https?:\/\//, '')}</span></p>}
           </section>

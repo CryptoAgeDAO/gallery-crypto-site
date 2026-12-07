@@ -37,7 +37,7 @@ export type KeyEntry = {
 export type Signed<T> = { entry: T; hash: string; sig: string; cosig: string; issuer: string; anchor_id?: number | null };
 export type SignedEntry = Signed<GcppEntry>;
 export type SignedKey = Signed<KeyEntry>;
-export type Anchor = { id: number; chain: string; root: string; leaves: string[]; tx: string; created_at: string; xrpl_tx?: string; xrpl_chain?: string };
+export type Anchor = { id: number; chain: string; root: string; leaves: string[]; tx: string; created_at: string; xrpl_tx?: string; xrpl_chain?: string; ots?: string; btc_height?: number | null };
 
 // キーを並べ替え、空白なしで書き出す（同じ内容なら必ず同じ文字列になる）
 export function canonical(v: unknown): string {
