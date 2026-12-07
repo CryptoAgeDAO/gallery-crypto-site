@@ -3724,6 +3724,6 @@ html.mv-lock,html.mv-lock body{overflow:hidden}
 .cert-table th{font-weight:500;color:#555;font-size:11px}
 .cert-how ol{margin:4px 0 0;padding-left:20px}.cert-how li{margin:3px 0}
 .cert-fine{color:#666;font-size:11px;margin-top:14px}
-.cert-print{margin-top:22px;background:#111;color:#fbfaf6;border:0;border-radius:999px;padding:10px 22px;font:inherit;cursor:pointer}
+.cert .cert-print{display:inline-block;width:auto;margin-top:22px;background:#111;color:#fbfaf6;border:0;border-radius:999px;padding:10px 22px;font:inherit;cursor:pointer}
 @media (max-width:600px){.cert{padding:24px 16px}.cert-head{flex-direction:column}.cert-qr{width:96px}.cert-table td:first-child .cert-mono{display:none}}
 @media print{.cert{padding:0;background:#fff;max-width:none}.cert-print{display:none}@page{size:A4;margin:14mm}}
