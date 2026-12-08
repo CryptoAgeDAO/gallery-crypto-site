@@ -1,0 +1,11 @@
+{
+  "name": "Gallery Crypto 仮登録",
+  "short_name": "仮登録",
+  "description": "買付の現場で、iPhone から作品を仮登録する（電波がなくても使える）",
+  "start_url": "/field",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3efe6",
+  "theme_color": "#f3efe6",
+  "icons": [{ "src": "/gc-verify.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

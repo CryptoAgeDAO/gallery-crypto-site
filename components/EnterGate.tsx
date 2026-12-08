@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation';
 import { useLang } from './Lang';
 import { sfx } from '@/lib/sfx';
 
-const SKIP = /^\/(admin|passport|verify|tap|buy|thanks|ticket|labels|ledger|proof|spec|privacy|legal|api)/;
+const SKIP = /^\/(admin|field|passport|verify|tap|buy|thanks|ticket|labels|ledger|proof|spec|privacy|legal|api)/;
 
 export default function EnterGate() {
   const { t } = useLang();

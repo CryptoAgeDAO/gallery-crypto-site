@@ -29,7 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <meta name="google" content="notranslate" />
         {/* 入口の一枚：このタブでまだ入っていなければ、表示の前から出しておく（ちらつき防止） */}
-        <script dangerouslySetInnerHTML={{ __html: "try{if(!sessionStorage.getItem('gc-entered')&&!/^\\/(admin|passport|verify|tap|buy|thanks|ticket|labels|ledger|proof|spec|privacy|legal)/.test(location.pathname))document.documentElement.classList.add('gate')}catch(e){}" }} />
+        <script dangerouslySetInnerHTML={{ __html: "try{if(!sessionStorage.getItem('gc-entered')&&!/^\\/(admin|field|passport|verify|tap|buy|thanks|ticket|labels|ledger|proof|spec|privacy|legal)/.test(location.pathname))document.documentElement.classList.add('gate')}catch(e){}" }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
