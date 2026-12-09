@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { configured, supabase } from '@/lib/supabase';
 import type { Precise } from '@/lib/precise';
 
-type Shot = { photo: Blob; precise?: Precise | null; busy?: boolean };
+type Shot = { photo: Blob; raw?: Blob; precise?: Precise | null; busy?: boolean };
 type Draft = {
   id: string; no: string; photos: Blob[]; precise?: (Precise | null)[]; dealer: string; place: string; note: string;
   lat: number | null; lng: number | null; captured_at: string; synced: boolean;
@@ -57,6 +57,7 @@ export default function FieldApp({ demo }: { demo: boolean }) {
   const [shots, setShots] = useState<Shot[]>([]);
   const [exact, setExact] = useState(false);
   const [measure, setMeasure] = useState<Precise | null>(null);
+  const [tapFor, setTapFor] = useState<number | null>(null);
   const [dealer, setDealer] = useState('');
   const [place, setPlace] = useState('');
   const [note, setNote] = useState('');
@@ -142,7 +143,7 @@ export default function FieldApp({ demo }: { demo: boolean }) {
     const raw = Array.from(files).slice(0, 4);
     const add = await Promise.all(raw.map(shrink));
     const base = shots.length;
-    setShots((s) => [...s, ...add.map((photo) => ({ photo, busy: exact }))].slice(0, 4));
+    setShots((s) => [...s, ...add.map((photo, i) => ({ photo, raw: raw[i], busy: exact }))].slice(0, 4));
     if (!exact) return;
     // 精密：基準カードを探して、真上・実寸・色合わせの画像を作る（元の解像度で）
     const { makePrecise } = await import('@/lib/precise');
@@ -198,15 +199,15 @@ export default function FieldApp({ demo }: { demo: boolean }) {
         <input ref={cam} type="file" accept="image/*" capture="environment" multiple hidden onChange={(e) => { pick(e.target.files); e.target.value = ''; }} />
         <div className="fd-mode">
           <button className={!exact ? 'on' : ''} onClick={() => setExact(false)}>ふつう</button>
-          <button className={exact ? 'on' : ''} onClick={() => setExact(true)}>精密（基準カード）</button>
+          <button className={exact ? 'on' : ''} onClick={() => setExact(true)}>精密（実寸）</button>
         </div>
-        {exact && <p className="fd-fine">服を平らに置き、<a href="/field/card" target="_blank" rel="noopener noreferrer">基準カード</a>を服の横（同じ面）に置いて、4つのQRが写るように撮ります。傾きを直し、実寸と色を合わせます。</p>}
+        {exact && <p className="fd-fine">服を平らに置き、横（同じ面）に<b>白紙のA4用紙</b>か<b>クレジットカード</b>を置いて撮ります。撮ったあと、写真を押して角を4つタップすると、傾き・実寸・色を合わせます。<a href="/field/card" target="_blank" rel="noopener noreferrer">基準カード</a>を印刷して使うと、タップなしで自動になり、いちばん正確です。</p>}
         {shots.length ? (
           <div className="fd-shots">
             {shots.map((x, i) => (
-              <button key={i} className="fd-shot" onClick={() => x.precise && setMeasure(x.precise)} aria-label={x.precise ? '寸法を測る' : '写真'}>
+              <button key={i} className="fd-shot" onClick={() => (x.precise ? setMeasure(x.precise) : exact && !x.busy ? setTapFor(i) : null)} aria-label={x.precise ? '寸法を測る' : exact ? '角をタップして補正' : '写真'}>
                 <img src={URL.createObjectURL(x.precise?.blob || x.photo)} alt="" />
-                {exact && <i className={x.precise ? 'ok' : ''}>{x.busy ? '補正中…' : x.precise ? `実寸 ±${Math.max(0.1, x.precise.rmsMm).toFixed(1)}mm` : 'カードなし'}</i>}
+                {exact && <i className={x.precise ? 'ok' : 'todo'}>{x.busy ? '補正中…' : x.precise ? (x.precise.method === 'card' ? `実寸 ±${Math.max(0.1, x.precise.rmsMm).toFixed(1)}mm` : x.precise.method === 'length' ? '実寸（傾き補正なし）' : `実寸 ±${Math.max(0.1, x.precise.errPct || 0).toFixed(1)}%`) : 'タップで補正'}</i>}
               </button>
             ))}
             {shots.length < 4 && <button className="fd-add" onClick={() => cam.current?.click()} aria-label="もう1枚">＋</button>}
@@ -235,6 +236,13 @@ export default function FieldApp({ demo }: { demo: boolean }) {
 
       {toast && <p className="fd-toast" role="status">{toast}</p>}
       {measure && <Measure p={measure} onClose={() => setMeasure(null)} />}
+      {tapFor !== null && shots[tapFor] && (
+        <Corners
+          photo={shots[tapFor].raw || shots[tapFor].photo}
+          onClose={() => setTapFor(null)}
+          onDone={(p) => { const i = tapFor; setShots((s) => s.map((x, j) => (j === i ? { ...x, precise: p, busy: false } : x))); setTapFor(null); }}
+        />
+      )}
 
       <section className="fd-list">
         <h2>今日 {today} 点</h2>
@@ -273,7 +281,85 @@ function Measure({ p, onClose }: { p: Precise; onClose: () => void }) {
           {pts.map((q, i) => <circle key={i} cx={q[0]} cy={q[1]} r={p.width / 120} fill="#e8483b" />)}
         </svg>
       </div>
-      <p className="fd-fine">基準カードとの誤差 約 {Math.max(0.1, p.rmsMm).toFixed(1)} mm。服がカードと同じ面に平らに置かれているほど正確です。</p>
+      <p className="fd-fine">{p.method === 'card' ? `基準カードとの誤差 約 ${Math.max(0.1, p.rmsMm).toFixed(1)} mm。` : p.method === 'length' ? '入れた長さで縮尺を合わせました（傾きは直していません）。' : `誤差の目安 約 ±${Math.max(0.1, p.errPct || 0).toFixed(1)}%（${p.method === 'a4' ? 'A4用紙' : 'カード'}の角から計算）。`}服が同じ面に平らに置かれているほど正確です。</p>
+    </div>
+  );
+}
+
+// 4点を、真ん中から見た角度の順に並べる（交差しない四角形に）
+const ring = (pts: [number, number][]) => {
+  const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  return [...pts].sort((a, b) => Math.atan2(a[1] - cy, a[0] - cx) - Math.atan2(b[1] - cy, b[0] - cx));
+};
+
+// 印刷しない補正：大きさの決まった物の角をタップする（白紙のA4・クレジットカード）／測った長さを入れる
+function Corners({ photo, onClose, onDone }: { photo: Blob; onClose: () => void; onDone: (p: Precise) => void }) {
+  const [kind, setKind] = useState<'a4' | 'card' | 'length'>('a4');
+  const [pts, setPts] = useState<[number, number][]>([]);
+  const [drag, setDrag] = useState<number | null>(null);
+  const [cm, setCm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [nat, setNat] = useState<[number, number]>([0, 0]);
+  const box = useRef<HTMLDivElement>(null);
+  const url = useMemo(() => URL.createObjectURL(photo), [photo]);
+  const need = kind === 'length' ? 2 : 4;
+  const at = (e: React.PointerEvent): [number, number] => {
+    const r = box.current!.getBoundingClientRect();
+    return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * nat[0], Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) * nat[1]];
+  };
+  const down = (e: React.PointerEvent) => {
+    if (!nat[0]) return;
+    const p = at(e);
+    // 近くの点があればつかむ、なければ足す
+    const near = pts.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < nat[0] / 25);
+    if (near >= 0) setDrag(near);
+    else if (pts.length < need) { setPts((a) => [...a, p]); setDrag(pts.length); }
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+  };
+  const move = (e: React.PointerEvent) => { if (drag === null) return; const p = at(e); setPts((a) => a.map((q, i) => (i === drag ? p : q))); };
+  const ready = pts.length === need && (kind !== 'length' || Number(cm) > 0);
+  const go = async () => {
+    setBusy(true);
+    try {
+      const P = await import('@/lib/precise');
+      // タップは「左上・右上・右下・左下」の順。順番がずれても形から並べ直す
+      let use = pts;
+      if (kind !== 'length') {
+        const cx = pts.reduce((a, p) => a + p[0], 0) / 4, cy = pts.reduce((a, p) => a + p[1], 0) / 4;
+        const ang = pts.map((p) => Math.atan2(p[1] - cy, p[0] - cx));
+        const ord = [0, 1, 2, 3].sort((a, b) => ang[a] - ang[b]);
+        const sorted = ord.map((i) => pts[i]);
+        const tl = sorted.reduce((b, p, i) => (p[0] + p[1] < sorted[b][0] + sorted[b][1] ? i : b), 0);
+        use = [0, 1, 2, 3].map((k) => sorted[(tl + k) % 4]);
+      }
+      onDone(await P.makePreciseFromTaps(photo, use, kind, Number(cm) * 10));
+    } catch { setBusy(false); }
+  };
+  const labels = kind === 'length' ? ['始点', '終点'] : ['左上', '右上', '右下', '左下'];
+  const act = drag ?? pts.length - 1;
+  const lp = act >= 0 ? pts[act] : null;
+  return (
+    <div className="fd-measure" role="dialog" aria-label="角をタップして補正">
+      <div className="fd-mtop"><b>{busy ? '補正中…' : pts.length < need ? `${labels[pts.length]}をタップ` : 'ずれていたら点を動かす'}</b><button onClick={onClose}>閉じる</button></div>
+      <div className="fd-mode three">
+        {(['a4', 'card', 'length'] as const).map((k) => <button key={k} className={kind === k ? 'on' : ''} onClick={() => { setKind(k); setPts([]); }}>{k === 'a4' ? 'A4用紙' : k === 'card' ? 'カード' : '長さを入れる'}</button>)}
+      </div>
+      <div className="fd-mimg" ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={() => setDrag(null)} style={{ touchAction: 'none' }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt="写真" onLoad={(e) => setNat([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} draggable={false} />
+        {nat[0] > 0 && (
+          <svg viewBox={`0 0 ${nat[0]} ${nat[1]}`} preserveAspectRatio="none">
+            {pts.length > 1 && <polygon points={(pts.length === 4 ? ring(pts) : pts).map((p) => p.join(',')).join(' ')} fill={kind === 'length' ? 'none' : '#e8483b22'} stroke="#e8483b" strokeWidth={nat[0] / 400} />}
+            {pts.map((q, i) => <circle key={i} cx={q[0]} cy={q[1]} r={nat[0] / 90} fill="none" stroke="#e8483b" strokeWidth={nat[0] / 300} />)}
+          </svg>
+        )}
+        {lp && box.current && (
+          <div className="fd-loupe" style={{ backgroundImage: `url(${url})`, backgroundSize: `${box.current.clientWidth * 4}px ${box.current.clientHeight * 4}px`, backgroundPosition: `${-(lp[0] / nat[0]) * box.current.clientWidth * 4 + 55}px ${-(lp[1] / nat[1]) * box.current.clientHeight * 4 + 55}px`, left: (lp[0] / nat[0]) * box.current.clientWidth < box.current.clientWidth / 2 ? 'auto' : 8, right: (lp[0] / nat[0]) * box.current.clientWidth < box.current.clientWidth / 2 ? 8 : 'auto' }} />
+        )}
+      </div>
+      {kind === 'length' && <input className="fd-in" inputMode="decimal" value={cm} onChange={(e) => setCm(e.target.value)} placeholder="2点の間の実際の長さ（cm）。iPhoneの「計測」アプリやメジャーで" />}
+      <p className="fd-fine">{kind === 'a4' ? '何も印刷していない白い紙の、4つの角をタップします。近くの角に自動で合わせ、紙の白さで色も合わせます。' : kind === 'card' ? 'クレジットカードの4つの角をタップします。小さいので、タグや細部の接写向けです（服全体には A4 用紙を）。' : '真上から撮った写真向けです。傾きは直しません。'}</p>
+      <button className="fd-main" disabled={!ready || busy} onClick={go}>{busy ? '補正中…' : '補正する'}</button>
     </div>
   );
 }

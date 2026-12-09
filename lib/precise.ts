@@ -18,7 +18,7 @@ export const cardText = (k: string) => `GCCARD${CARD.version}:${k}`;
 
 type Pt = [number, number];
 export type CardFit = { H: number[]; Hinv: number[]; rmsMm: number; found: string[] };
-export type Precise = { blob: Blob; width: number; height: number; pxPerMm: number; rmsMm: number; originMm: Pt; wb: [number, number, number] };
+export type Precise = { blob: Blob; width: number; height: number; pxPerMm: number; rmsMm: number; originMm: Pt; wb: [number, number, number]; method: string; errPct?: number };
 
 // ── 射影変換（DLT、最小二乗） ──
 function solve(A: number[][], b: number[]): number[] {
@@ -130,12 +130,117 @@ export async function makePrecise(photo: Blob, opts: { maxOut?: number } = {}): 
   const full = pixels(bmp, 4032).img;
   const fit = findCard(full, pixels(bmp, 1400));
   if (!fit) return null;
+  return rectify(full, fit, CARD.gray, opts.maxOut);
+}
+
+// ── 印刷しない方法：大きさの決まった物の4つの角をタップする／長さを入れる ──
+export const REFS = {
+  a4: { w: 210, h: 297, label: '白紙のA4用紙', white: true },
+  card: { w: 85.6, h: 53.98, label: 'クレジットカード', white: false },
+} as const;
+export type RefKind = keyof typeof REFS;
+/** 解析に使う画像の縮尺（元の写真 → 計算用の画像） */
+export const workScale = (w: number, h: number) => Math.min(1, 4032 / Math.max(w, h));
+
+/** タップした4つの角（元の写真の座標・左上から時計回り）から、写真 → 物の面(mm) の変換を作る */
+export function fitFromCorners(pts: Pt[], kind: RefKind, tapPx = 1.5): CardFit {
+  const r = REFS[kind];
+  // 縦長・横長は、タップした形に合わせる
+  const side = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const wide = side(pts[0], pts[1]) + side(pts[3], pts[2]) > side(pts[0], pts[3]) + side(pts[1], pts[2]);
+  const long = Math.max(r.w, r.h), short = Math.min(r.w, r.h);
+  const W = wide ? long : short, H = wide ? short : long;
+  const Hm = homography(pts, [[0, 0], [W, 0], [W, H], [0, H]]);
+  // 指でタップする誤差（約1.5px）を、物の上のmmに直したものを目安の誤差とする
+  const mmPerPx = (W / side(pts[0], pts[1]) + H / side(pts[0], pts[3])) / 2;
+  return { H: Hm, Hinv: inv3(Hm), rmsMm: tapPx * mmPerPx, found: [kind] };
+}
+/** 2点と、その実際の長さ（mm）から（傾きは補正しない・真上から撮った写真向け） */
+export function fitFromLength(a: Pt, b: Pt, mm: number): CardFit {
+  const k = mm / Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const Hm = [k, 0, -a[0] * k, 0, k, -a[1] * k, 0, 0, 1];
+  return { H: Hm, Hinv: inv3(Hm), rmsMm: 1.5 * k, found: ['length'] };
+}
+/** タップした点の近くで、いちばん「角らしい」場所に合わせる（Harris の角検出・半径 r px） */
+export function snapCorner(img: ImageData, p: Pt, r: number): Pt {
+  const W = img.width, H = img.height, x0 = Math.round(p[0]) - r - 3, y0 = Math.round(p[1]) - r - 3, n = 2 * r + 7;
+  if (x0 < 1 || y0 < 1 || x0 + n >= W - 1 || y0 + n >= H - 1) return p;
+  const g = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const o = ((y0 + j) * W + x0 + i) * 4; g[j * n + i] = 0.299 * img.data[o] + 0.587 * img.data[o + 1] + 0.114 * img.data[o + 2]; }
+  const ix = new Float32Array(n * n), iy = new Float32Array(n * n);
+  for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
+    const a = (dx: number, dy: number) => g[(j + dy) * n + i + dx];
+    ix[j * n + i] = a(1, -1) + 2 * a(1, 0) + a(1, 1) - a(-1, -1) - 2 * a(-1, 0) - a(-1, 1);
+    iy[j * n + i] = a(-1, 1) + 2 * a(0, 1) + a(1, 1) - a(-1, -1) - 2 * a(0, -1) - a(1, -1);
+  }
+  let best = -Infinity, bx = 0, by = 0;
+  const R = new Float32Array(n * n);
+  for (let j = 3; j < n - 3; j++) for (let i = 3; i < n - 3; i++) {
+    let sxx = 0, syy = 0, sxy = 0;
+    for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const q = (j + v) * n + i + u; sxx += ix[q] * ix[q]; syy += iy[q] * iy[q]; sxy += ix[q] * iy[q]; }
+    const resp = sxx * syy - sxy * sxy - 0.05 * (sxx + syy) ** 2;
+    R[j * n + i] = resp;
+    // タップした場所から遠いほど少しだけ不利に
+    const d2 = (i - r - 3) ** 2 + (j - r - 3) ** 2, score = resp * (1 - 0.35 * d2 / (r * r));
+    if (d2 <= r * r && score > best) { best = score; bx = i; by = j; }
+  }
+  if (!(best > 0)) return p;
+  // さらに細かく：角の周りの勾配から、角の位置を最小二乗で求める（OpenCV の cornerSubPix と同じ考え方）
+  let cx = x0 + bx, cy = y0 + by;
+  for (let it = 0; it < 8; it++) {
+    let a11 = 0, a12 = 0, a22 = 0, b1 = 0, b2 = 0;
+    const w = 7;
+    for (let v = -w; v <= w; v++) for (let u = -w; u <= w; u++) {
+      const i = Math.round(cx - x0) + u, j = Math.round(cy - y0) + v;
+      if (i < 1 || j < 1 || i >= n - 1 || j >= n - 1) continue;
+      const gx = ix[j * n + i], gy = iy[j * n + i], wt = Math.exp(-(u * u + v * v) / (2 * 3.5 * 3.5));
+      const qx = x0 + i, qy = y0 + j;
+      a11 += wt * gx * gx; a12 += wt * gx * gy; a22 += wt * gy * gy;
+      b1 += wt * (gx * gx * qx + gx * gy * qy); b2 += wt * (gx * gy * qx + gy * gy * qy);
+    }
+    const det = a11 * a22 - a12 * a12;
+    if (Math.abs(det) < 1e-6) break;
+    const nx = (a22 * b1 - a12 * b2) / det, ny = (a11 * b2 - a12 * b1) / det;
+    if (Math.hypot(nx - (x0 + bx), ny - (y0 + by)) > 6) break; // 離れすぎたら使わない
+    const moved = Math.hypot(nx - cx, ny - cy);
+    cx = nx; cy = ny;
+    if (moved < 0.02) break;
+  }
+  return [cx, cy];
+}
+
+/** タップした点（元の写真の座標）から精密画像を作る。A4・カードは角に吸着させ、紙なら白さで色を合わせる */
+export async function makePreciseFromTaps(photo: Blob, taps: Pt[], kind: RefKind | 'length', lengthMm = 0, opts: { maxOut?: number } = {}): Promise<Precise> {
+  const bmp = await decode(photo);
+  const { img: full, k } = pixels(bmp, 4032);
+  let pts = taps.map((p) => [p[0] * k, p[1] * k] as Pt);
+  if (kind !== 'length') pts = pts.map((p) => snapCorner(full, p, Math.round(Math.max(full.width, full.height) / 110)));
+  const fit = kind === 'length' ? fitFromLength(pts[0], pts[1], lengthMm) : fitFromCorners(pts, kind);
+  // 誤差の目安：角を3pxずらしたとき（角合わせの誤差と、紙の切り口や浮きの分）、写真の対角線の長さが何%変わるか
+  let errPct = 0;
+  if (kind !== 'length') {
+    const diag: [Pt, Pt] = [[0, 0], [full.width, full.height]];
+    const len = (F: CardFit) => { const a = apply(F.H, diag[0]), b = apply(F.H, diag[1]); return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+    const L0 = len(fit);
+    for (const [sx, sy] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, -1]]) {
+      const moved = pts.map((p, i) => [p[0] + (i % 2 ? sx : -sx) * 3, p[1] + (i < 2 ? sy : -sy) * 3] as Pt);
+      errPct = Math.max(errPct, Math.abs(len(fitFromCorners(moved, kind)) / L0 - 1) * 100);
+    }
+  }
+  const r = kind !== 'length' ? REFS[kind] : null;
+  const short = r ? Math.min(r.w, r.h) : 0;
+  const region: [number, number, number, number] | null = r && r.white ? [15, 15, short - 30, short - 30] : null; // 紙の内側（縦横どちらでも収まる正方形）
+  const out = await rectify(full, fit, region, opts.maxOut, r && r.white ? 'white' : 'gray');
+  return { ...out, errPct: kind === 'length' ? undefined : errPct };
+}
+
+async function rectify(full: ImageData, fit: CardFit, wbRegion: [number, number, number, number] | null, maxOutIn?: number, wbMode: 'gray' | 'white' = 'gray'): Promise<Precise> {
   // 写真の四隅をカードの面（mm）に移して、出力する範囲を決める（写真の外は切る）
   const corners = ([[0, 0], [full.width, 0], [full.width, full.height], [0, full.height]] as Pt[]).map((p) => apply(fit!.H, p));
   const lim = 1500; // カードから±1.5mまで
   const x0 = Math.max(-lim, Math.min(...corners.map((p) => p[0]))), x1 = Math.min(lim, Math.max(...corners.map((p) => p[0])));
   const y0 = Math.max(-lim, Math.min(...corners.map((p) => p[1]))), y1 = Math.min(lim, Math.max(...corners.map((p) => p[1])));
-  const maxOut = opts.maxOut || 3000;
+  const maxOut = maxOutIn || 3000;
   const pxPerMm = Math.min(8, maxOut / Math.max(x1 - x0, y1 - y0));
   const W = Math.round((x1 - x0) * pxPerMm), Hh = Math.round((y1 - y0) * pxPerMm);
   const out = new ImageData(W, Hh), s = full.data, d = out.data, sw = full.width, sh = full.height;
@@ -153,8 +258,8 @@ export async function makePrecise(photo: Blob, opts: { maxOut?: number } = {}): 
       d[o + 3] = 255;
     }
   }
-  // 色合わせ：カードの灰色が無彩色になるように
-  const [gx, gy, gw, gh] = CARD.gray;
+  // 色合わせ：カードの灰色（または白紙の白）が無彩色になるように
+  const [gx, gy, gw, gh] = wbRegion || [0, 0, 0, 0];
   let r = 0, g = 0, b = 0, n = 0;
   for (let y = gy + gh * 0.2; y < gy + gh * 0.8; y += 1 / pxPerMm) for (let x = gx + gw * 0.2; x < gx + gw * 0.8; x += 1 / pxPerMm) {
     const i = Math.round((x - x0) * pxPerMm), j = Math.round((y - y0) * pxPerMm);
@@ -162,13 +267,14 @@ export async function makePrecise(photo: Blob, opts: { maxOut?: number } = {}): 
     const o = (j * W + i) * 4; r += d[o]; g += d[o + 1]; b += d[o + 2]; n++;
   }
   let wb: [number, number, number] = [1, 1, 1];
-  if (n > 50) {
-    const m = (r + g + b) / 3 / n;
+  if (wbRegion && n > 50) {
+    const m = wbMode === 'white' ? Math.max(r, g, b) / n : (r + g + b) / 3 / n;
     wb = [m / (r / n), m / (g / n), m / (b / n)].map((x) => Math.min(1.6, Math.max(0.6, x))) as [number, number, number];
     for (let o = 0; o < d.length; o += 4) { if (d[o + 3] !== 255) { d[o + 3] = 255; continue; } d[o] = d[o] * wb[0]; d[o + 1] = d[o + 1] * wb[1]; d[o + 2] = d[o + 2] * wb[2]; }
   }
   const c = document.createElement('canvas'); c.width = W; c.height = Hh;
   c.getContext('2d')!.putImageData(out, 0, 0);
   const blob: Blob = await new Promise((ok) => c.toBlob((x) => ok(x!), 'image/jpeg', 0.9));
-  return { blob, width: W, height: Hh, pxPerMm, rmsMm: fit.rmsMm, originMm: [x0, y0], wb };
+  const method = fit.found.length === 1 && !['TL', 'TR', 'BL', 'BR'].includes(fit.found[0]) ? fit.found[0] : 'card';
+  return { blob, width: W, height: Hh, pxPerMm, rmsMm: fit.rmsMm, originMm: [x0, y0], wb, method };
 }
