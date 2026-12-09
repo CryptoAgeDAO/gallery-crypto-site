@@ -3786,3 +3786,9 @@ html.mv-lock,html.mv-lock body{overflow:hidden}
 .fd-loupe::after{content:'';position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border:1.5px solid #e8483b;border-radius:50%}
 .fd .fd-main:disabled{opacity:.4}
 .fd-measure{overflow-y:auto}
+.fd-save{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fd .fd-save button{border:1px solid #151413;background:#151413;color:#fbf9f4;border-radius:12px;padding:12px;font:inherit;font-size:15px;cursor:pointer}
+.fi-list{display:grid;gap:8px;margin-top:8px}
+.fi-row{display:flex;align-items:center;gap:12px;border:1px solid var(--line,#ddd);border-radius:10px;padding:8px}
+.fi-row img,.fi-noimg{width:64px;height:64px;object-fit:cover;border-radius:8px;background:#eee;flex:none}
+.fi-row div{display:grid;flex:1;min-width:0;font-size:13px}.fi-row b{font-family:'JetBrains Mono',monospace}

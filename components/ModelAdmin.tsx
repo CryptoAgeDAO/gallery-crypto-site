@@ -22,15 +22,15 @@ const ERR: Record<string, [string, string]> = {
   '3D_FILE': ['Choose the scan file (.glb / .obj / .ply / .stl / .fbx).', 'スキャンファイル（.glb / .obj / .ply / .stl / .fbx）を選んでください。'],
 };
 
-export default function ModelAdmin({ itemId, photos = [] }: { itemId?: string; photos?: string[] }) {
+export default function ModelAdmin({ itemId, photos = [], lengthCm }: { itemId?: string; photos?: string[]; lengthCm?: number }) {
   const db = supabase()!;
   const [row, setRow] = useState<Row | null>(null);
   const [missing, setMissing] = useState(false);
-  const [how, setHow] = useState<How>('photo');
+  const [how, setHow] = useState<How>(lengthCm ? 'scan' : 'photo');
   const [front, setFront] = useState<File | null>(null);
   const [back, setBack] = useState<File | null>(null);
   const [scan, setScan] = useState<File[]>([]);
-  const [heightCm, setHeightCm] = useState(0);
+  const [heightCm, setHeightCm] = useState(lengthCm || 0);
   const [show, setShow] = useState<'3d' | '2d'>('3d');
   const [busy, setBusy] = useState(false);
   const [steps, setSteps] = useState<string[]>([]);
@@ -193,7 +193,7 @@ export default function ModelAdmin({ itemId, photos = [] }: { itemId?: string; p
                 )}
               </div>
               <label className="m3d-h">
-                <span>{tt('Real length (cm)', '実物の着丈（cm）')}</span>
+                <span>{tt('Real length (cm) — from the base of the neck at the shoulder to the hem, measured flat', '実物の着丈（cm）— 平置きで、肩の首の付け根から裾まで')}{lengthCm ? tt(' · from the field', '・現場で測った値') : ''}</span>
                 <input type="number" inputMode="decimal" min={0} step={0.5} placeholder="70" value={heightCm || ''} onChange={(e) => setHeightCm(Math.max(0, Number(e.target.value) || 0))} />
               </label>
             </fieldset>

@@ -28,7 +28,7 @@ export type CleanOpts = {
 export const DEFAULT_OPTS: CleanOpts = { units: 'auto', floor: true, keep: 0.04, smooth: 2, heightCm: 0, widthCm: 0, depthCm: 0, tris: 150000, maxTex: 2048, cut: true, holes: true, front: true };
 export const SCAN_ACCEPT = '.glb,.gltf,.obj,.mtl,.ply,.stl,.fbx,.jpg,.jpeg,.png,.webp,.bin';
 
-type Part = { pos: Float32Array; idx: Uint32Array; attrs: Record<string, THREE.BufferAttribute>; material: THREE.Material };
+export type Part = { pos: Float32Array; idx: Uint32Array; attrs: Record<string, THREE.BufferAttribute>; material: THREE.Material };
 export type Scan = { parts: Part[]; name: string };
 export type Step = (msg: [string, string]) => Promise<void>;
 export type Result = { file: File; log: [string, string][]; tris: number; sizeCm: [number, number, number]; mb: number };
@@ -108,7 +108,7 @@ function baseMat(g: THREE.BufferGeometry) {
 }
 
 // ---------------------------------------------------------------- 共通
-function bbox(parts: Part[]) {
+export function bbox(parts: Part[]) {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const p of parts) {
     const used = usedVerts(p);
@@ -295,16 +295,77 @@ export function rotateScan(s: Scan, axis: 'x' | 'y' | 'z', deg: number) {
   transform(s.parts, m); ground(s);
 }
 // 実寸：高さ（着丈）・横幅・奥行をそれぞれ入れると、その方向ごとに合わせる。1つだけなら形の比率は変えない
+// 着丈を「表面の長さ」で測る：肩のいちばん高い所（首の付け根）を通る縦の断面で、前身頃の表面をたどった長さ（m）。
+// 布は伸び縮みしないので、平置きで測った着丈と同じになる。トルソーに着せても、ハンガーに掛けても変わらない。
+// （高さで合わせると、トルソーでは胸の前に回り込む分だけ短く測れ、3Dが大きくなりすぎる）
+export function surfaceLength(parts: Part[]): { m: number; x: number } | null {
+  const b = bbox(parts);
+  const [W, H] = b.size;
+  if (W <= 0 || H <= 0) return null;
+  // いちばん高い点のx（肩の首の付け根）。真ん中なら（後ろ衿など）少し横にずらす
+  let top = -Infinity, x0 = 0;
+  for (const p of parts) for (let i = 0; i < p.idx.length; i++) { const v = p.idx[i] * 3; if (p.pos[v + 1] > top) { top = p.pos[v + 1]; x0 = p.pos[v]; } }
+  const cx = (b.lo[0] + b.hi[0]) / 2;
+  if (Math.abs(x0 - cx) < W * 0.04) x0 = cx + W * 0.12;
+  // 縦の断面 x = x0 と三角形の交わりを、表面に沿ってつなぐ（三角形ごとの線分は、交わる辺を共有して1本の線になる）
+  const pt = new Map<number, [number, number]>(), adj = new Map<number, number[]>();
+  const nv = Math.max(...parts.map((p) => p.pos.length / 3)) + 1;
+  parts.forEach((p, pi) => {
+    for (let t = 0; t < p.idx.length; t += 3) {
+      const ids = [p.idx[t], p.idx[t + 1], p.idx[t + 2]], hit: number[] = [];
+      for (let e = 0; e < 3; e++) {
+        const i = ids[e], j = ids[(e + 1) % 3], a = i * 3, c = j * 3, xa = p.pos[a] - x0, xc = p.pos[c] - x0;
+        if ((xa > 0) === (xc > 0) || xa === xc) continue;
+        const key = (pi * nv + Math.min(i, j)) * nv + Math.max(i, j);
+        if (!pt.has(key)) { const f = xa / (xa - xc); pt.set(key, [p.pos[a + 1] + f * (p.pos[c + 1] - p.pos[a + 1]), p.pos[a + 2] + f * (p.pos[c + 2] - p.pos[a + 2])]); }
+        hit.push(key);
+      }
+      if (hit.length === 2) { for (const [u, v] of [[hit[0], hit[1]], [hit[1], hit[0]]]) { const l = adj.get(u) || []; l.push(v); adj.set(u, l); } }
+    }
+  });
+  if (pt.size < 20) return null;
+  const walk = (start: number, first: number) => {
+    const path = [start]; let prev = start, cur = first; const seen = new Set([start]);
+    while (cur !== undefined && !seen.has(cur)) {
+      path.push(cur); seen.add(cur);
+      const nx = (adj.get(cur) || []).find((k) => k !== prev && !seen.has(k));
+      prev = cur; cur = nx as number;
+    }
+    return path.map((k) => pt.get(k)!);
+  };
+  // いちばん高い数点から、前（z が大きい方）へたどった道のうち、いちばん前側を通るものを使う
+  const tops = [...pt.entries()].sort((p, q) => q[1][0] - p[1][0]).slice(0, 6);
+  let best: [number, number][] | null = null, bestZ = -Infinity;
+  for (const [k] of tops) for (const n of adj.get(k) || []) {
+    let path = walk(k, n);
+    // 裾（いちばん低い所）で止める
+    let lo = 0; path.forEach((q, i) => { if (q[0] < path[lo][0]) lo = i; }); path = path.slice(0, lo + 1);
+    const mz = path.reduce((s2, q) => s2 + q[1], 0) / path.length;
+    if (path.length > 10 && (b.hi[1] - path[path.length - 1][0]) > H * 0.8 && mz > bestZ) { bestZ = mz; best = path; }
+  }
+  if (!best) return null;
+  // スキャンの雑音でぎざぎざになった分を、表面に沿って約2cmの幅でならす（両端は動かさない）
+  let raw = 0; for (let i = 1; i < best.length; i++) raw += Math.hypot(best[i][0] - best[i - 1][0], best[i][1] - best[i - 1][1]);
+  const half = Math.max(1, Math.round((0.01 * (H > 5 ? 100 : 1)) / (raw / best.length)));
+  const sm = best.map((_, i) => { const h = Math.min(half, i, best!.length - 1 - i); let y = 0, z = 0; for (let j = i - h; j <= i + h; j++) { y += best![j][0]; z += best![j][1]; } return [y / (2 * h + 1), z / (2 * h + 1)] as [number, number]; });
+  let L = 0; for (let i = 1; i < sm.length; i++) L += Math.hypot(sm[i][0] - sm[i - 1][0], sm[i][1] - sm[i - 1][1]);
+  return { m: L, x: x0 };
+}
+
 function realSize(s: Scan, H: number, W = 0, D = 0): [string, string] | null {
   const [w, h, d] = bbox(s.parts).size.map((v) => v * 100);
   if (!(H || W || D) || h <= 0) return null;
-  const ky = H ? H / h : 0, kx = W && w > 0 ? W / w : 0, kz = D && d > 0 ? D / d : 0;
+  // 着丈は表面の長さで合わせる（求められないときだけ、高さで合わせる）
+  const sl = H ? surfaceLength(s.parts) : null;
+  const ref = sl && sl.m * 100 > h * 0.9 && sl.m * 100 < h * 1.6 ? sl.m * 100 : h;
+  const ky = H ? H / ref : 0, kx = W && w > 0 ? W / w : 0, kz = D && d > 0 ? D / d : 0;
   const known = [kx, ky, kz].filter((v) => v > 0);
   const base = known.reduce((a, b) => a + b, 0) / known.length;
   const sx = kx || base, sy = ky || base, sz = kz || base;
   transform(s.parts, new THREE.Matrix4().makeScale(sx, sy, sz));
   const f = (v: number) => v.toFixed(1);
-  return [`Real size: W ${f(w)}→${f(w * sx)} · H ${f(h)}→${f(h * sy)} · D ${f(d)}→${f(d * sz)} cm`, `実寸：幅 ${f(w)}→${f(w * sx)}・高さ ${f(h)}→${f(h * sy)}・奥行 ${f(d)}→${f(d * sz)} cm`];
+  const how: [string, string] = H ? (ref !== h ? [` (length along the surface ${f(ref)} cm → ${f(H)} cm)`, `（着丈を表面の長さで ${f(ref)} → ${f(H)} cm に）`] : [' (by height)', '（高さで合わせました）']) : ['', ''];
+  return [`Real size: W ${f(w)}→${f(w * sx)} · H ${f(h)}→${f(h * sy)} · D ${f(d)}→${f(d * sz)} cm${how[0]}`, `実寸：幅 ${f(w)}→${f(w * sx)}・高さ ${f(h)}→${f(h * sy)}・奥行 ${f(d)}→${f(d * sz)} cm${how[1]}`];
 }
 export function scaleScan(s: Scan, sx: number, sy: number, sz: number) {
   transform(s.parts, new THREE.Matrix4().makeScale(sx, sy, sz)); ground(s);

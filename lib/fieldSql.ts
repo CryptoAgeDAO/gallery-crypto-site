@@ -30,6 +30,8 @@ create policy "field photos: admin deletes" on storage.objects for delete using 
 
 -- 精密撮影（基準カードで補正した実寸の画像）。[{path, px_per_mm, rms_mm, origin_mm, photo}]
 alter table public.field_drafts add column if not exists precise jsonb not null default '[]';
-create or replace function public.gc_schema_version() returns integer language sql immutable as $$ select 9 $$;
+-- 現場で測った寸法（cm）。{length_cm: 着丈, width_cm: 身幅}
+alter table public.field_drafts add column if not exists measures jsonb not null default '{}';
+create or replace function public.gc_schema_version() returns integer language sql immutable as $$ select 10 $$;
 grant execute on function public.gc_schema_version() to anon, authenticated, service_role;
 `;

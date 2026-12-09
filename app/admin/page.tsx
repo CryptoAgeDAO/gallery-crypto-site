@@ -9,6 +9,7 @@ import { onSfxChange, setSfx, sfx, sfxBoot, sfxEnabled } from '@/lib/sfx';
 import Ticket from '@/components/Ticket';
 import PassportAdmin from '@/components/PassportAdmin';
 import ModelAdmin from '@/components/ModelAdmin';
+import FieldInbox from '@/components/FieldInbox';
 import GhostMannequin from '@/components/GhostMannequin';
 import dynamic from 'next/dynamic';
 const PhotoStudio = dynamic(() => import('@/components/PhotoStudio'), { ssr: false });
@@ -172,7 +173,7 @@ function PasswordForm({ highlight }: { highlight?: boolean }) {
   );
 }
 
-function ItemForm({ init, onDone }: { init: Partial<Item> | null; onDone: (msg?: string) => void }) {
+function ItemForm({ init, onDone, lengthCm }: { init: Partial<Item> | null; onDone: (msg?: string) => void; lengthCm?: number }) {
   const [f, setF] = useState({ ...BLANK, ...(init || {}) });
   const [busy, setBusy] = useState('');
   const set = (k: string, v: unknown) => setF((p) => ({ ...p, [k]: v }));
@@ -245,7 +246,7 @@ function ItemForm({ init, onDone }: { init: Partial<Item> | null; onDone: (msg?:
         <label>{tt('Price (USD, public)', '価格（米ドル・公開）')}<input inputMode="numeric" value={f.price_usd ?? ''} onChange={(e) => set('price_usd', e.target.value.replace(/[^0-9]/g, '') || null)} placeholder="e.g. 450" /></label>
         <label>{tt('Rank (private)', 'ランク（非公開）')}<input value={f.rank || ''} onChange={(e) => set('rank', e.target.value)} placeholder="A / B / C" /></label>
         <label className="wide">{tt('Listen link (Spotify, Apple Music or YouTube URL)', '試聴リンク（Spotify・Apple Music・YouTube の URL）')}<input type="url" value={f.listen} onChange={(e) => set('listen', e.target.value)} placeholder="https://open.spotify.com/track/..." /></label>
-        <ModelAdmin itemId={init?.id} photos={init?.photos} />
+        <ModelAdmin itemId={init?.id} photos={init?.photos} lengthCm={lengthCm} />
         <div className="sec wide" style={{ gridColumn: '1/-1' }}>
           <h4>{tt('Audio file (only audio you have the rights to)', '音声ファイル（権利のある音声のみ）')}</h4>
           <p>{tt('Playing commercial recordings on the site needs permission for both the song (publishing, e.g. JASRAC) and the recording (label). For anything unlicensed, use the listen link above. Upload only audio you made or have a licence for (mp3, m4a, wav, up to 20 MB).', '市販の音源をサイトで流すには、楽曲（著作権、例：JASRAC）と録音（レーベル）の両方の許諾が必要です。許諾のないものは上の試聴リンクを使ってください。アップロードするのは、自分で作った音声か、ライセンスのある音声だけにしてください（mp3・m4a・wav、20MBまで）。')}</p>
@@ -292,6 +293,7 @@ function Items() {
   const db = supabase()!;
   const [items, setItems] = useState<Item[]>([]);
   const [edit, setEdit] = useState<Partial<Item> | null | undefined>(undefined);
+  const [lengths, setLengths] = useState<Record<string, number>>({});
   const [st, setSt] = useState('');
   // スタジオ（スキャン・モックアップ・型紙の3D縫製）でつくって「店に並べた」見本を、本番の商品の下書きにする
   const [studio, setStudio] = useState<{ id: string; title: string; img: string; back?: string; facts?: [string, string][] }[] | null>(null);
@@ -368,7 +370,8 @@ function Items() {
           <button className="btn" onClick={() => setStudio(null)}>{tt('Close', '閉じる')}</button>
         </div>
       )}
-      {edit !== undefined && <ItemForm key={edit?.id || 'new' + (edit?.photos?.[0] || '')} init={edit} onDone={(m) => { setEdit(undefined); if (m) setSt(m); load(); }} />}
+      <FieldInbox blank={BLANK} upload={(f) => upload(f)} onLinked={(it, cm) => { if (cm) setLengths((m) => ({ ...m, [it.id]: cm })); setEdit(it); load(); }} />
+      {edit !== undefined && <ItemForm key={edit?.id || 'new' + (edit?.photos?.[0] || '')} init={edit} lengthCm={edit?.id ? lengths[edit.id] : undefined} onDone={(m) => { setEdit(undefined); if (m) setSt(m); load(); }} />}
 
       <p className="note">{items.length} pieces · {items.filter((i) => i.published).length} published · {items.filter((i) => !i.published).length} drafts</p>
       <div className="adm-grid">

@@ -6,8 +6,9 @@ import { configured, supabase } from '@/lib/supabase';
 import type { Precise } from '@/lib/precise';
 
 type Shot = { photo: Blob; raw?: Blob; precise?: Precise | null; busy?: boolean };
+type Measures = { length_cm?: number; width_cm?: number };
 type Draft = {
-  id: string; no: string; photos: Blob[]; precise?: (Precise | null)[]; dealer: string; place: string; note: string;
+  id: string; no: string; photos: Blob[]; precise?: (Precise | null)[]; measures?: Measures; dealer: string; place: string; note: string;
   lat: number | null; lng: number | null; captured_at: string; synced: boolean;
 };
 
@@ -58,6 +59,7 @@ export default function FieldApp({ demo }: { demo: boolean }) {
   const [exact, setExact] = useState(false);
   const [measure, setMeasure] = useState<Precise | null>(null);
   const [tapFor, setTapFor] = useState<number | null>(null);
+  const [measures, setMeasures] = useState<Measures>({});
   const [dealer, setDealer] = useState('');
   const [place, setPlace] = useState('');
   const [note, setNote] = useState('');
@@ -115,7 +117,7 @@ export default function FieldApp({ demo }: { demo: boolean }) {
           if (up.error) throw up.error;
           precise.push({ path, px_per_mm: +p.pxPerMm.toFixed(5), rms_mm: +p.rmsMm.toFixed(3), origin_mm: p.originMm, photo: i + 1 });
         }
-        const row = { id: d.id, no: d.no, photos: paths, precise, dealer: d.dealer, place: d.place, note: d.note, lat: d.lat, lng: d.lng, captured_at: d.captured_at };
+        const row = { id: d.id, no: d.no, photos: paths, precise, measures: d.measures || {}, dealer: d.dealer, place: d.place, note: d.note, lat: d.lat, lng: d.lng, captured_at: d.captured_at };
         let r = await db.from('field_drafts').upsert(row);
         if (r.error && /field_drafts|schema cache/.test(r.error.message)) {
           // 表がまだない：自動セットアップしてからもう一度
@@ -157,10 +159,10 @@ export default function FieldApp({ demo }: { demo: boolean }) {
     if (!shots.length) { setToast('先に写真を撮ってください'); return; }
     if (shots.some((x) => x.busy)) { setToast('補正の途中です。少し待ってください'); return; }
     const pos = await where();
-    const d: Draft = { id: crypto.randomUUID(), no: todayNo, photos: shots.map((x) => x.photo), precise: shots.map((x) => x.precise || null), dealer: dealer.trim(), place: place.trim(), note: note.trim(), lat: pos?.lat ?? null, lng: pos?.lng ?? null, captured_at: new Date().toISOString(), synced: false };
+    const d: Draft = { id: crypto.randomUUID(), no: todayNo, photos: shots.map((x) => x.photo), precise: shots.map((x) => x.precise || null), measures, dealer: dealer.trim(), place: place.trim(), note: note.trim(), lat: pos?.lat ?? null, lng: pos?.lng ?? null, captured_at: new Date().toISOString(), synced: false };
     if (demo) setList((l) => [d, ...l]); else { await putDraft(d); await refresh(); }
     remember(d.dealer, d.place); setMem(recall());
-    setShots([]); setNote('');
+    setShots([]); setNote(''); setMeasures({});
     setToast(`${d.no} を保存しました`);
     setTimeout(() => setToast(''), 2200);
     if (!demo) sync();
@@ -219,6 +221,7 @@ export default function FieldApp({ demo }: { demo: boolean }) {
           </button>
         )}
 
+        {(measures.length_cm || measures.width_cm) && <p className="fd-fine">記録した寸法：{measures.length_cm ? `着丈 ${measures.length_cm} cm` : ''}{measures.length_cm && measures.width_cm ? '・' : ''}{measures.width_cm ? `身幅 ${measures.width_cm} cm` : ''}</p>}
         <label className="fd-l">② ディーラー</label>
         <div className="fd-chips">{mem.dealers.map((x) => <button key={x} className={x === dealer ? 'on' : ''} onClick={() => setDealer(x)}>{x}</button>)}</div>
         <input className="fd-in" value={dealer} onChange={(e) => setDealer(e.target.value)} placeholder="店名・Instagram" />
@@ -235,7 +238,7 @@ export default function FieldApp({ demo }: { demo: boolean }) {
       </section>
 
       {toast && <p className="fd-toast" role="status">{toast}</p>}
-      {measure && <Measure p={measure} onClose={() => setMeasure(null)} />}
+      {measure && <Measure p={measure} onClose={() => setMeasure(null)} onSave={(k, cm) => { setMeasures((m) => ({ ...m, [k]: cm })); setToast(`${k === 'length_cm' ? '着丈' : '身幅'} ${cm} cm を記録しました`); setTimeout(() => setToast(''), 2000); }} />}
       {tapFor !== null && shots[tapFor] && (
         <Corners
           photo={shots[tapFor].raw || shots[tapFor].photo}
@@ -249,7 +252,7 @@ export default function FieldApp({ demo }: { demo: boolean }) {
         {list.map((d) => (
           <div key={d.id} className="fd-row">
             {d.photos[0] && <img src={URL.createObjectURL(d.precise?.[0]?.blob || d.photos[0])} alt="" />}
-            <div><b>{d.no}</b><span>{d.dealer || 'ディーラー未入力'}{d.place ? ` · ${d.place}` : ''}</span><em>{demo ? 'デモ' : d.synced ? '送信済み' : '端末に保存'}</em></div>
+            <div><b>{d.no}{d.measures?.length_cm ? ` · 着丈${d.measures.length_cm}` : ''}{d.measures?.width_cm ? ` · 身幅${d.measures.width_cm}` : ''}</b><span>{d.dealer || 'ディーラー未入力'}{d.place ? ` · ${d.place}` : ''}</span><em>{demo ? 'デモ' : d.synced ? '送信済み' : '端末に保存'}</em></div>
             {!d.synced && <button onClick={() => remove(d)} aria-label="消す">消す</button>}
           </div>
         ))}
@@ -261,7 +264,7 @@ export default function FieldApp({ demo }: { demo: boolean }) {
 }
 
 // 寸法を測る：補正した画像の上で2点をタップすると、その間の長さ（cm）を出す
-function Measure({ p, onClose }: { p: Precise; onClose: () => void }) {
+function Measure({ p, onClose, onSave }: { p: Precise; onClose: () => void; onSave: (k: 'length_cm' | 'width_cm', cm: number) => void }) {
   const [pts, setPts] = useState<[number, number][]>([]);
   const url = useMemo(() => URL.createObjectURL(p.blob), [p]);
   const tap = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -281,6 +284,13 @@ function Measure({ p, onClose }: { p: Precise; onClose: () => void }) {
           {pts.map((q, i) => <circle key={i} cx={q[0]} cy={q[1]} r={p.width / 120} fill="#e8483b" />)}
         </svg>
       </div>
+      {cm !== null && (
+        <div className="fd-save">
+          <button onClick={() => onSave('length_cm', +cm.toFixed(1))}>着丈として記録</button>
+          <button onClick={() => onSave('width_cm', +cm.toFixed(1))}>身幅として記録</button>
+        </div>
+      )}
+      <p className="fd-fine">着丈は「肩の首の付け根から裾まで」、身幅は「脇の下から脇の下まで」をタップします。3Dの大きさは、この着丈で合わせます。</p>
       <p className="fd-fine">{p.method === 'card' ? `基準カードとの誤差 約 ${Math.max(0.1, p.rmsMm).toFixed(1)} mm。` : p.method === 'length' ? '入れた長さで縮尺を合わせました（傾きは直していません）。' : `誤差の目安 約 ±${Math.max(0.1, p.errPct || 0).toFixed(1)}%（${p.method === 'a4' ? 'A4用紙' : 'カード'}の角から計算）。`}服が同じ面に平らに置かれているほど正確です。</p>
     </div>
   );
