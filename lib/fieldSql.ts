@@ -28,6 +28,8 @@ create policy "field photos: admin writes" on storage.objects for insert with ch
 drop policy if exists "field photos: admin deletes" on storage.objects;
 create policy "field photos: admin deletes" on storage.objects for delete using (bucket_id = 'field' and public.is_admin());
 
-create or replace function public.gc_schema_version() returns integer language sql immutable as $$ select 8 $$;
+-- 精密撮影（基準カードで補正した実寸の画像）。[{path, px_per_mm, rms_mm, origin_mm, photo}]
+alter table public.field_drafts add column if not exists precise jsonb not null default '[]';
+create or replace function public.gc_schema_version() returns integer language sql immutable as $$ select 9 $$;
 grant execute on function public.gc_schema_version() to anon, authenticated, service_role;
 `;

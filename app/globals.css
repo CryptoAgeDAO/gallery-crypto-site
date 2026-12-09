@@ -3760,3 +3760,23 @@ html.mv-lock,html.mv-lock body{overflow:hidden}
 .fd-row div{display:grid;flex:1;min-width:0}.fd-row b{font-family:'JetBrains Mono',monospace;font-size:14px}
 .fd-row span{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fd-row em{font-style:normal;font-size:11px;color:#6f6a61}
 .fd .fd-row button{border:1px solid #d9d2c3;background:#fff;border-radius:10px;padding:8px 10px;font:inherit;font-size:13px;color:#151413;cursor:pointer}
+
+/* 基準カード（A4・実寸で印刷） */
+.card-page{background:#f3efe6;min-height:100vh;padding:24px 16px;display:flex;flex-direction:column;align-items:center;gap:20px;font-family:'Noto Sans JP',system-ui,sans-serif;color:#151413}
+.card-help{max-width:620px}.card-help h1{font-family:'Cormorant Garamond',serif;font-weight:500;font-size:30px}
+.card-help ol{padding-left:20px;line-height:1.8;font-size:15px}
+.card-sheet{max-width:100%;height:auto;box-shadow:0 10px 30px #3a2f1a22;background:#fff}
+@media print{.card-page{padding:0;background:#fff;display:block}.card-help{display:none}.card-sheet{box-shadow:none;width:210mm;height:297mm}@page{size:A4 portrait;margin:0}}
+.card-help .cert-print{display:inline-block;width:auto;margin-top:8px;background:#151413;color:#fbf9f4;border:0;border-radius:999px;padding:10px 22px;font:inherit;cursor:pointer}
+.fd-mode{display:grid;grid-template-columns:1fr 1fr;background:#ece6d9;border-radius:12px;padding:3px}
+.fd .fd-mode button{border:0;background:none;border-radius:10px;padding:9px;font:inherit;font-size:14px;color:#6f6a61;cursor:pointer}
+.fd .fd-mode button.on{background:#fff;color:#151413;box-shadow:0 1px 3px #0001}
+.fd .fd-shot{position:relative;padding:0;border:0;background:none;cursor:pointer}
+.fd-shot i{position:absolute;left:4px;right:4px;bottom:4px;font-style:normal;font-size:9.5px;line-height:1.3;background:#151413cc;color:#fff;border-radius:6px;padding:2px 3px;text-align:center}
+.fd-shot i.ok{background:#2f5e35e0}
+.fd-measure{position:fixed;inset:0;z-index:9;background:#f3efe6;display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top)) 12px 16px;gap:10px}
+.fd-mtop{display:flex;justify-content:space-between;align-items:center}.fd-mtop b{font-size:20px;font-family:'JetBrains Mono',monospace}
+.fd .fd-mtop button{border:1px solid #d9d2c3;background:#fff;border-radius:10px;padding:8px 14px;font:inherit}
+.fd-mimg{position:relative;align-self:center;max-height:78vh;max-width:100%}
+.fd-mimg img{display:block;max-width:100%;max-height:78vh}
+.fd-mimg svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}

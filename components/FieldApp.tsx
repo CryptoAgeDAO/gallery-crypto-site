@@ -3,9 +3,11 @@
 // 電波がなくても端末（IndexedDB）に保存し、つながったら自動で送る。?demo=1 は保存も送信もしない体験用。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { configured, supabase } from '@/lib/supabase';
+import type { Precise } from '@/lib/precise';
 
+type Shot = { photo: Blob; precise?: Precise | null; busy?: boolean };
 type Draft = {
-  id: string; no: string; photos: Blob[]; dealer: string; place: string; note: string;
+  id: string; no: string; photos: Blob[]; precise?: (Precise | null)[]; dealer: string; place: string; note: string;
   lat: number | null; lng: number | null; captured_at: string; synced: boolean;
 };
 
@@ -52,7 +54,9 @@ const where = (): Promise<{ lat: number; lng: number } | null> => new Promise((o
 
 export default function FieldApp({ demo }: { demo: boolean }) {
   const [list, setList] = useState<Draft[]>([]);
-  const [shots, setShots] = useState<Blob[]>([]);
+  const [shots, setShots] = useState<Shot[]>([]);
+  const [exact, setExact] = useState(false);
+  const [measure, setMeasure] = useState<Precise | null>(null);
   const [dealer, setDealer] = useState('');
   const [place, setPlace] = useState('');
   const [note, setNote] = useState('');
@@ -102,7 +106,15 @@ export default function FieldApp({ demo }: { demo: boolean }) {
           if (up.error) throw up.error;
           paths.push(path);
         }
-        const row = { id: d.id, no: d.no, photos: paths, dealer: d.dealer, place: d.place, note: d.note, lat: d.lat, lng: d.lng, captured_at: d.captured_at };
+        const precise: { path: string; px_per_mm: number; rms_mm: number; origin_mm: [number, number]; photo: number }[] = [];
+        for (let i = 0; i < (d.precise || []).length; i++) {
+          const p = d.precise![i]; if (!p) continue;
+          const path = `${d.id}/${i + 1}-exact.jpg`;
+          const up = await db.storage.from('field').upload(path, p.blob, { contentType: 'image/jpeg', upsert: true });
+          if (up.error) throw up.error;
+          precise.push({ path, px_per_mm: +p.pxPerMm.toFixed(5), rms_mm: +p.rmsMm.toFixed(3), origin_mm: p.originMm, photo: i + 1 });
+        }
+        const row = { id: d.id, no: d.no, photos: paths, precise, dealer: d.dealer, place: d.place, note: d.note, lat: d.lat, lng: d.lng, captured_at: d.captured_at };
         let r = await db.from('field_drafts').upsert(row);
         if (r.error && /field_drafts|schema cache/.test(r.error.message)) {
           // 表がまだない：自動セットアップしてからもう一度
@@ -127,14 +139,24 @@ export default function FieldApp({ demo }: { demo: boolean }) {
 
   const pick = async (files: FileList | null) => {
     if (!files?.length) return;
-    const add = await Promise.all(Array.from(files).slice(0, 4).map(shrink));
-    setShots((s) => [...s, ...add].slice(0, 4));
+    const raw = Array.from(files).slice(0, 4);
+    const add = await Promise.all(raw.map(shrink));
+    const base = shots.length;
+    setShots((s) => [...s, ...add.map((photo) => ({ photo, busy: exact }))].slice(0, 4));
+    if (!exact) return;
+    // 精密：基準カードを探して、真上・実寸・色合わせの画像を作る（元の解像度で）
+    const { makePrecise } = await import('@/lib/precise');
+    for (let i = 0; i < raw.length && base + i < 4; i++) {
+      const p = await makePrecise(raw[i]).catch(() => null);
+      setShots((s) => s.map((x, j) => (j === base + i ? { ...x, precise: p, busy: false } : x)));
+    }
   };
 
   const save = async () => {
     if (!shots.length) { setToast('先に写真を撮ってください'); return; }
+    if (shots.some((x) => x.busy)) { setToast('補正の途中です。少し待ってください'); return; }
     const pos = await where();
-    const d: Draft = { id: crypto.randomUUID(), no: todayNo, photos: shots, dealer: dealer.trim(), place: place.trim(), note: note.trim(), lat: pos?.lat ?? null, lng: pos?.lng ?? null, captured_at: new Date().toISOString(), synced: false };
+    const d: Draft = { id: crypto.randomUUID(), no: todayNo, photos: shots.map((x) => x.photo), precise: shots.map((x) => x.precise || null), dealer: dealer.trim(), place: place.trim(), note: note.trim(), lat: pos?.lat ?? null, lng: pos?.lng ?? null, captured_at: new Date().toISOString(), synced: false };
     if (demo) setList((l) => [d, ...l]); else { await putDraft(d); await refresh(); }
     remember(d.dealer, d.place); setMem(recall());
     setShots([]); setNote('');
@@ -174,9 +196,19 @@ export default function FieldApp({ demo }: { demo: boolean }) {
       <section className="fd-card">
         <div className="fd-no"><small>この1点の番号</small><strong>{todayNo}</strong></div>
         <input ref={cam} type="file" accept="image/*" capture="environment" multiple hidden onChange={(e) => { pick(e.target.files); e.target.value = ''; }} />
+        <div className="fd-mode">
+          <button className={!exact ? 'on' : ''} onClick={() => setExact(false)}>ふつう</button>
+          <button className={exact ? 'on' : ''} onClick={() => setExact(true)}>精密（基準カード）</button>
+        </div>
+        {exact && <p className="fd-fine">服を平らに置き、<a href="/field/card" target="_blank" rel="noopener noreferrer">基準カード</a>を服の横（同じ面）に置いて、4つのQRが写るように撮ります。傾きを直し、実寸と色を合わせます。</p>}
         {shots.length ? (
           <div className="fd-shots">
-            {shots.map((b, i) => <img key={i} src={URL.createObjectURL(b)} alt="" />)}
+            {shots.map((x, i) => (
+              <button key={i} className="fd-shot" onClick={() => x.precise && setMeasure(x.precise)} aria-label={x.precise ? '寸法を測る' : '写真'}>
+                <img src={URL.createObjectURL(x.precise?.blob || x.photo)} alt="" />
+                {exact && <i className={x.precise ? 'ok' : ''}>{x.busy ? '補正中…' : x.precise ? `実寸 ±${Math.max(0.1, x.precise.rmsMm).toFixed(1)}mm` : 'カードなし'}</i>}
+              </button>
+            ))}
             {shots.length < 4 && <button className="fd-add" onClick={() => cam.current?.click()} aria-label="もう1枚">＋</button>}
           </div>
         ) : (
@@ -202,12 +234,13 @@ export default function FieldApp({ demo }: { demo: boolean }) {
       </section>
 
       {toast && <p className="fd-toast" role="status">{toast}</p>}
+      {measure && <Measure p={measure} onClose={() => setMeasure(null)} />}
 
       <section className="fd-list">
         <h2>今日 {today} 点</h2>
         {list.map((d) => (
           <div key={d.id} className="fd-row">
-            {d.photos[0] && <img src={URL.createObjectURL(d.photos[0])} alt="" />}
+            {d.photos[0] && <img src={URL.createObjectURL(d.precise?.[0]?.blob || d.photos[0])} alt="" />}
             <div><b>{d.no}</b><span>{d.dealer || 'ディーラー未入力'}{d.place ? ` · ${d.place}` : ''}</span><em>{demo ? 'デモ' : d.synced ? '送信済み' : '端末に保存'}</em></div>
             {!d.synced && <button onClick={() => remove(d)} aria-label="消す">消す</button>}
           </div>
@@ -216,5 +249,31 @@ export default function FieldApp({ demo }: { demo: boolean }) {
       </section>
       <p className="fd-fine" style={{ textAlign: 'center', padding: '8px 0 28px' }}>東京で本体のタグを縫い込むときに、この番号の記録とつなぎます。</p>
     </main>
+  );
+}
+
+// 寸法を測る：補正した画像の上で2点をタップすると、その間の長さ（cm）を出す
+function Measure({ p, onClose }: { p: Precise; onClose: () => void }) {
+  const [pts, setPts] = useState<[number, number][]>([]);
+  const url = useMemo(() => URL.createObjectURL(p.blob), [p]);
+  const tap = (e: React.MouseEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * p.width, y = ((e.clientY - r.top) / r.height) * p.height;
+    setPts((a) => (a.length >= 2 ? [[x, y]] : [...a, [x, y]]));
+  };
+  const cm = pts.length === 2 ? Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]) / p.pxPerMm / 10 : null;
+  return (
+    <div className="fd-measure" role="dialog" aria-label="寸法を測る">
+      <div className="fd-mtop"><b>{cm !== null ? `${cm.toFixed(1)} cm` : pts.length ? 'もう1点をタップ' : '測りたい2点をタップ'}</b><button onClick={onClose}>閉じる</button></div>
+      <div className="fd-mimg" onClick={tap}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt="補正した画像" />
+        <svg viewBox={`0 0 ${p.width} ${p.height}`} preserveAspectRatio="none">
+          {pts.length === 2 && <line x1={pts[0][0]} y1={pts[0][1]} x2={pts[1][0]} y2={pts[1][1]} stroke="#e8483b" strokeWidth={p.width / 300} />}
+          {pts.map((q, i) => <circle key={i} cx={q[0]} cy={q[1]} r={p.width / 120} fill="#e8483b" />)}
+        </svg>
+      </div>
+      <p className="fd-fine">基準カードとの誤差 約 {Math.max(0.1, p.rmsMm).toFixed(1)} mm。服がカードと同じ面に平らに置かれているほど正確です。</p>
+    </div>
   );
 }
