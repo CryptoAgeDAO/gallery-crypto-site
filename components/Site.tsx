@@ -3,15 +3,14 @@
 import { useEffect, useState } from 'react';
 import { supabase, photoUrl, modelUrl } from '@/lib/supabase';
 import ModelViewerLazy from '@/components/ModelViewerLazy';
-import { ERA_LABEL, certNo, usd, type GcEvent, type Item, type Settings } from '@/lib/types';
+import { ERA_LABEL, archiveId, kindOf, certNo, recDate, usd, type GcEvent, type Item, type Settings } from '@/lib/types';
 import Events from '@/components/Events';
 import BuyButton from '@/components/BuyButton';
 import { MusicBar, PlayButton } from '@/components/Music';
 import { sfx } from '@/lib/sfx';
 import { LangToggle, useLang } from '@/components/Lang';
 import type { T } from '@/lib/i18n';
-import SpaceHero from './SpaceHero';
-import GameHud, { hudBanner } from '@/components/GameHud';
+import { hudBanner } from '@/components/GameHud';
 
 // 公開サイト：白と黒だけ、装飾なし。論文のように番号つきの節で並べる（匿名性・静けさ・読みやすさ）。
 
@@ -94,7 +93,9 @@ function Detail({ it, onClose, saleOpen, sealed, demo, model }: { it: Item; onCl
   useEffect(() => { setShot(0); setView3d(Boolean(model)); }, [it.id, model]);
   const rows: [string, string][] = (
     [
+      ['Archive ID', archiveId(it)],
       [t('Item no.', '作品番号'), certNo(it)],
+      [t('Recorded', '記録日'), recDate(it.created_at)],
       [t('Decade', '年代'), it.era === 'other' ? t('Other', 'その他') : ERA_LABEL[it.era] || ''],
       [t('Year', '年'), it.year],
       [t('Size', 'サイズ'), it.size ? it.size.toUpperCase() : ''],
@@ -238,152 +239,160 @@ function Contact({ email }: { email: string }) {
   );
 }
 
+// 東京の現在時刻（1分ごとに更新）
+function TokyoClock({ label }: { label: string }) {
+  const [now, setNow] = useState('');
+  useEffect(() => {
+    const f = () => setNow(new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' }));
+    f();
+    const id = setInterval(f, 15000);
+    return () => clearInterval(id);
+  }, []);
+  return <span className="ar-clock" suppressHydrationWarning>{label} <b>{now || '--:--'}</b> JST</span>;
+}
+
+// 作品の記録カード（項目名：値）
+function Record({ it, demo }: { it: Item; demo: boolean }) {
+  const { t } = useLang();
+  const rows: [string, string][] = ([
+    ['Archive ID', archiveId(it)],
+    [t('Title', 'タイトル'), [it.band, it.title].filter(Boolean).join(' — ') || t('Untitled', '無題')],
+    [t('Decade', '年代'), [it.era === 'other' ? t('Other', 'その他') : ERA_LABEL[it.era] || '', it.year].filter(Boolean).join(' · ')],
+    [t('Label', 'タグ'), [it.tag, it.made_in].filter(Boolean).join(' · ')],
+    [t('Size', 'サイズ'), it.size ? it.size.toUpperCase() : ''],
+    [t('Condition', '状態'), it.cond],
+    [t('Sourced', '入手先'), it.dealer || t("Founder's collection", '創業者のコレクション')],
+    [t('Recorded', '記録日'), recDate(it.created_at)],
+    ['ID', demo ? t('Sample', '見本') : certNo(it)],
+  ] as [string, string][]).filter((r) => r[1]);
+  return <dl className="ar-rec">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
+}
+
 export default function Site({ settings: s, items, events = [], sealed = [], models = {}, demo = false }: Props) {
   const [open, setOpen] = useState<Item | null>(null);
-  const [only3d, setOnly3d] = useState(false);
+  const [tab, setTab] = useState('all');
   const { t, lang } = useLang();
-  const n3d = items.filter((i) => models[i.id]).length;
-  const shown = only3d ? items.filter((i) => models[i.id]) : items;
-  // 管理画面で変えていない（初期のままの）文言だけ日本語にする。変えた文言は入力したまま出す
   const def = (v: string, en: string, ja: string) => (lang === 'ja' && v === en ? ja : v);
-  // 作品が少ないあいだは、番号だけの空き枠で列をそろえる
-  const slots = only3d ? 0 : Math.max(items.length, 3);
-  const heroItem = items.find((i) => i.photos[0]);
-  const hero = demo ? ''  : heroItem ? photoUrl(heroItem.photos[0]) : '';
+  const eras = ['80s', '90s', '00s', 'other'].filter((e) => items.some((i) => i.era === e));
+  const n3d = items.filter((i) => models[i.id]).length;
+  const tabs: [string, string, number][] = [
+    ['all', t('All', 'すべて'), items.length],
+    ...eras.map((e): [string, string, number] => [e, e === 'other' ? t('Other', 'その他') : ERA_LABEL[e], items.filter((i) => i.era === e).length]),
+    ...(n3d ? [['3d', '3D', n3d] as [string, string, number]] : []),
+  ];
+  const shown = tab === 'all' ? items : tab === '3d' ? items.filter((i) => models[i.id]) : items.filter((i) => i.era === tab);
+  const feat = items.find((i) => i.photos[0] && !i.sold) || items[0];
 
   return (
-    <div className="mo gx">
-      <GameHud
-        sections={[
-          { id: 'archive', label: t('Archive', 'アーカイブ'), goal: t('Pick a piece to open its briefing', '作品を選んでブリーフィングを開く') },
-          ...(events.length ? [{ id: 'events', label: t('Events', 'イベント'), goal: t('Get a ticket for an event', 'イベントのチケットを取る') }] : []),
-          { id: 'draw', label: t('Draw', '抽選'), goal: t('Enter the free draw', '無料の抽選に応募する') },
-          { id: 'provenance', label: t('Provenance', '来歴'), goal: t('See how every piece is proven', '作品の証明のしくみを見る') },
-          { id: 'contact', label: t('Contact', 'お問い合わせ'), goal: t('Send us a message', 'メッセージを送る') },
-        ]}
-        stats={[demo ? t('Demo', 'デモ') : t(`${items.length} pieces`, `${items.length}点`), s.sale_open ? t('Sale open', '販売中') : t('Draw open', '抽選受付中')]}
-      />
-      <div className="mo-page">
-        <header className="mo-mast">
-          <nav className="mo-nav l" aria-label="Collection">
-            <a href="#archive">{t('Archive', 'アーカイブ')}</a>
-            {events.length > 0 && <a href="#events">{t('Events', 'イベント')}</a>}
-            <a href="#draw">{t('Draw', '抽選')}</a>
-          </nav>
-          <a className="mo-logo notranslate" translate="no" href="/">Gallery Crypto</a>
-          <nav className="mo-nav r" aria-label="House">
-            <a href="/proof">{t('Provenance', '来歴')}</a>
-            <a href="/demo">{t('Demo', 'デモ')}</a>
-            <a href="#contact">{t('Contact', 'お問い合わせ')}</a>
-            {s.instagram && (
-              <a href={s.instagram} target="_blank" rel="noopener noreferrer">
-                Instagram
-              </a>
-            )}
-            <LangToggle />
-          </nav>
-        </header>
-      </div>
+    <div className="mo ar">
+      <a className="ar-skip" href="#pieces">{t('Skip to the pieces', '作品一覧へ移動')}</a>
+      <header className="ar-hd">
+        <a className="ar-wm notranslate" translate="no" href="/">Gallery Crypto <span>Archive</span></a>
+        <TokyoClock label="Tokyo" />
+        <nav className="ar-nav" aria-label="Site">
+          <a href="#pieces">{t('Pieces', '作品')}</a>
+          {events.length > 0 && <a href="#events">{t('Events', 'イベント')}</a>}
+          <a href="/proof">{t('Provenance', '来歴')}</a>
+          <a href="#contact">{t('Contact', 'お問い合わせ')}</a>
+          <LangToggle />
+        </nav>
+      </header>
 
-      <section className={`mo-hero${hero ? ' img' : ''}${demo ? ' space' : ''}`} style={hero ? { backgroundImage: `url(${hero})` } : undefined}>
-        {demo && <SpaceHero />}
-        <div className="mo-hero-in">
-          <p className="mo-kicker">{def(s.launch, 'Release 2027 · Date TBA', '2027年発売 · 日程未定')}</p>
-          <h1>{def(s.headline, "Founder's Archive", '創業者のアーカイブ')}</h1>
-          <a className="mo-heroa" href="#archive"><kbd aria-hidden>E</kbd>{t('Explore the archive', 'アーカイブを見る')}</a>
-          {demo && <a className="mo-herob" href="/demo">{t('Or try the provenance demo', '来歴のデモを試す')}</a>}
+      <section className="ar-intro">
+        <p className="ar-kick">{def(s.launch, 'Release 2027 · Date TBA', '2027年発売 · 日程未定')}</p>
+        <h1>{def(s.headline, "Founder's Archive", '創業者のアーカイブ')}</h1>
+        <p>{def(s.lead, "A personal archive of American band tees from the '80s to the 2000s, collected over the years by the founder of Gallery Crypto. Every piece is recorded with its provenance, and the whole collection is released together in 2027 — date to be announced.", 'Gallery Crypto の創業者が長年かけて集めた、80年代から2000年代のアメリカのバンドTシャツの個人アーカイブです。一点ずつ来歴を記録し、2027年にまとめて発売します（日程は後日お知らせします）。')}</p>
+        {demo && <p className="ar-note">{t('Demo — every piece shown is a sample with a fictional band.', 'デモ — 表示している作品はすべて架空のバンドの見本です。')}</p>}
+      </section>
+
+      {feat && (
+        <section className="ar-feat" aria-label={t('Featured piece', '注目の作品')}>
+          <h2 className="ar-h">{t('Featured', '注目')} <span>[ Gallery Crypto ]</span> {t('Piece', '作品')}</h2>
+          <div className="ar-feat-in">
+            <button className="ar-feat-pic" onClick={() => (sfx('open'), setOpen(feat))} aria-label={t('Open the piece', '作品を開く')}>
+              <Photo src={feat.photos[0] ? photoUrl(feat.photos[0]) : undefined} alt={`${feat.band} ${feat.title}`.trim()} n={certNo(feat)} />
+              {models[feat.id] && <span className="ar-badge">3D</span>}
+            </button>
+            <div className="ar-feat-txt">
+              <Record it={feat} demo={demo} />
+              <div className="ar-feat-act">
+                <button className="ar-btn" onClick={() => (sfx('open'), setOpen(feat))}>{t('View the piece', '作品を見る')}</button>
+                {(demo || sealed.includes(feat.serial)) && <a className="ar-btn ghost" href={demo ? `/passport/GC-DEMO-${feat.serial - 9000}` : `/passport/${certNo(feat)}`}>{t('Provenance passport', '来歴パスポート')}</a>}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section className="ar-list" id="pieces" aria-label={t('Pieces', '作品')}>
+        <div className="ar-bar">
+          <h2 className="ar-h">{t('Pieces', '作品')} <span>({items.length})</span></h2>
+          <div className="ar-tabs" role="tablist">
+            {tabs.map(([k, label, n]) => (
+              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{label} <sup>({n})</sup></button>
+            ))}
+          </div>
+        </div>
+        {shown.length === 0 ? <p className="ar-empty">{t('In preparation', '準備中')}</p> : (
+          <ul className="ar-grid">
+            {shown.map((it) => (
+              <li key={it.id}>
+                <button className="ar-item" onClick={() => (sfx('open'), setOpen(it))} aria-label={`${it.band} ${it.title}`.trim() || certNo(it)}>
+                  <Photo src={it.photos[0] ? photoUrl(it.photos[0]) : undefined} alt="" n={certNo(it)} />
+                  <span className="ar-id">{archiveId(it)}</span>
+                  <b>{it.band || t('Untitled', '無題')}</b>
+                  <span className="ar-sub">{[it.title, it.year].filter(Boolean).join(' · ')}</span>
+                  <span className="ar-meta">
+                    <span>[{kindOf(it) === 'CAP' ? t('Cap', 'キャップ') : t('Tee', 'Tシャツ')}]</span>
+                    {models[it.id] && <span>[3D]</span>}
+                    <span className="ar-price">{it.sold ? t('Sold', '売約済み') : s.sale_open && it.price_usd ? usd(it.price_usd) : t('1 of 1', '一点もの')}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <div className="ar-wrap"><Events events={events} /></div>
+
+      <section className="ar-sec" id="provenance" aria-label={t('Provenance', '来歴')}>
+        <h2 className="ar-h">{t('Provenance', '来歴')}</h2>
+        <div className="ar-two">
+          <p>{t('Every piece carries a permanent record: where it was found, which dealer it came through, and what happened to it since. Each record is signed twice and can be checked by anyone, even offline.', 'すべての作品に、消えない記録が付きます。どこで見つかり、どのディーラーを経て、その後どうなったか。記録は二重に署名され、だれでも確かめられます。オフラインでも。')}</p>
+          <p className="ar-links">
+            <a href="/proof">{t('See the proof →', '証明を見る →')}</a>
+            <a href="/verify">{t('Verify a piece →', '作品を検証する →')}</a>
+            <a href="/spec">{t('Read the specification →', '仕様書を読む →')}</a>
+          </p>
         </div>
       </section>
 
-      <div className="mo-page">
-        <p className="mo-intro">{def(s.lead, "A personal archive of American band tees from the '80s to the 2000s, collected over the years by the founder of Gallery Crypto. Every piece is recorded with its provenance, and the whole collection is released together in 2027 — date to be announced.", 'Gallery Crypto の創業者が長年かけて集めた、80年代から2000年代のアメリカのバンドTシャツの個人アーカイブです。一点ずつ来歴を記録し、2027年にまとめて発売します（日程は後日お知らせします）。')}</p>
+      <section className="ar-sec" id="contact" aria-label={t('Contact', 'お問い合わせ')}>
+        <h2 className="ar-h">{t('Contact', 'お問い合わせ')}</h2>
+        <div className="ar-two">
+          <p>{t('Gallery Crypto, Tokyo.', 'Gallery Crypto（東京）')}</p>
+          <Contact email={s.email} />
+        </div>
+      </section>
 
-        <section className="mo-sec" id="archive" aria-label="Archive">
-          <h2 className="mo-sh">
-            {t('The Archive', 'アーカイブ')}<span>{demo ? t('Demo — sample pieces, fictional bands', 'デモ — 見本の作品・架空のバンド') : items.length ? t(`${items.length} ${items.length === 1 ? 'piece' : 'pieces'}`, `${items.length}点`) : t('In preparation', '準備中')}</span>
-          </h2>
-          {n3d > 0 && (
-            <div className="mo-dview mo-filter">
-              <button type="button" aria-pressed={!only3d} onClick={() => setOnly3d(false)}>{t('All', 'すべて')} {items.length}</button>
-              <button type="button" aria-pressed={only3d} onClick={() => setOnly3d(true)}>{t('In 3D', '3Dで見られる')} {n3d}</button>
-            </div>
-          )}
-          <div className="mo-grid">
-            {Array.from({ length: Math.max(slots, shown.length) }, (_, i) => {
-              const it = shown[i];
-              if (!it)
-                return (
-                  <div key={`s${i}`} className="mo-item soon">
-                    <Photo alt="" n={`GC-${String(i + 1).padStart(4, '0')}`} />
-                    <p className="mo-ino"><span>GC-{String(i + 1).padStart(4, '0')}</span></p>
-                    <p className="mo-idesc">{t('In preparation', '準備中')}</p>
-                  </div>
-                );
-              return (
-                <button key={it.id} className="mo-item" data-go={t('View', '見る')} onClick={() => (sfx('open'), setOpen(it))} aria-label={`${it.band} ${it.title}`}>
-                  <Photo src={it.photos[0] ? photoUrl(it.photos[0]) : undefined} alt={`${it.band} ${it.title}`.trim()} n={certNo(it)} />
-                  {models[it.id] && <span className="mv-badge mo-3d">3D · AR</span>}
-                  <p className="mo-ino">
-                    <span>{demo ? t('Demo', 'デモ') : certNo(it)}</span>
-                    <span>{it.sold ? t('Sold', '売約済み') : t('1 of 1', '一点もの')}</span>
-                  </p>
-                  <p className="mo-iname">{it.band || t('Untitled', '無題')}</p>
-                  <p className="mo-idesc">{[it.title, it.year, it.size && it.size.toUpperCase()].filter(Boolean).join(' · ') || t('Vintage piece', 'ヴィンテージ')}</p>
-                  {s.sale_open && it.price_usd && !it.sold && <p className="mo-idesc">{usd(it.price_usd)}</p>}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        <Events events={events} />
-
-        <section className="mo-sec" id="draw" aria-label="Draw">
-          <h2 className="mo-sh">
-            {t('The Draw', '抽選')}<span>{t('Free · no purchase necessary', '無料 · 購入不要')}</span>
-          </h2>
-          <div className="mo-two">
-            <ol className="mo-steps">
-              <li>{t('Leave your email.', 'メールアドレスを登録します。')}</li>
-              <li>{t('Winners are drawn at the 2027 release (date to be announced) with verifiable randomness.', '2027年の発売時（日程は後日お知らせ）に、誰でも確かめられる乱数で当選者を選びます。')}</li>
-              <li>{t('Winners buy at a fixed price by card or Apple Pay.', '当選者は決まった価格で、カードまたは Apple Pay で購入できます。')}</li>
-              <li>{t('Every piece ships with its provenance passport.', 'すべての作品に来歴パスポートが付きます。')}</li>
-            </ol>
-            <DrawForm itemId={null} />
-          </div>
-        </section>
-
-        <section className="mo-sec" id="provenance" aria-label="Provenance">
-          <h2 className="mo-sh">{t('Provenance', '来歴')}</h2>
-          <div className="mo-two">
-            <p className="mo-lead">
-              {t('Every piece carries a permanent record: where it was found, which dealer it came through, and what happened to it since. Each record is signed twice, follows the EU Digital Product Passport, and can be checked by anyone — even without a blockchain, even offline.', 'すべての作品に、消えない記録が付きます。どこで見つかり、どのディーラーを経て、その後どうなったか。記録は二重に署名され、EUのデジタル製品パスポートに沿っていて、誰でも確かめられます。ブロックチェーンがなくても、オフラインでも。')}
-            </p>
-            <p className="mo-links">
-              <a href="/proof">{t('See the proof →', '証明を見る →')}</a>
-              <a href="/verify">{t('Verify a piece →', '作品を検証する →')}</a>
-              <a href="/spec">{t('Read the specification →', '仕様書を読む →')}</a>
-            </p>
-          </div>
-        </section>
-
-        <section className="mo-sec" id="contact" aria-label="Contact">
-          <h2 className="mo-sh">{t('Contact', 'お問い合わせ')}</h2>
-          <div className="mo-two">
-            <p className="mo-lead">{t('Gallery Crypto, Tokyo.', 'Gallery Crypto（東京）')}</p>
-            <Contact email={s.email} />
-          </div>
-        </section>
-
-        <footer className="mo-foot">
-          <span>{t('© Gallery Crypto · Tokyo · Each piece is one of a kind.', '© Gallery Crypto · 東京 · すべて一点もの')}</span>
-          <span>
+      <footer className="ar-ft" id="draw">
+        <div className="ar-join">
+          <h2 className="ar-h">{t('Join the Archive', 'アーカイブに参加する')}</h2>
+          <p>{t('Leave your email for the free 2027 release draw. No purchase necessary; winners buy by card or Apple Pay.', '2027年の発売時の無料抽選にメールアドレスで参加できます。購入は不要です。当選した方は、カードまたは Apple Pay で購入できます。')}</p>
+          <DrawForm itemId={null} label={t('Join', '参加する')} />
+        </div>
+        <div className="ar-ft-row">
+          <span>© Gallery Crypto · Tokyo</span>
+          <TokyoClock label={t('Local time', '現地時間')} />
+          <span className="ar-ft-links">
             <a href="/privacy">{t('Privacy', 'プライバシー')}</a>
             {s.sale_open && <a href="/legal">{t('Legal notice', '特定商取引法に基づく表記')}</a>}
             <a href="/spec">{t('Specification', '仕様書')}</a>
+            {s.instagram && <a href={s.instagram} target="_blank" rel="noopener noreferrer">Instagram</a>}
           </span>
-        </footer>
-      </div>
+        </div>
+      </footer>
 
       {open && <Detail it={open} demo={demo} saleOpen={s.sale_open} sealed={demo || sealed.includes(open.serial)} model={models[open.id]} onClose={() => setOpen(null)} />}
       <MusicBar />

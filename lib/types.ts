@@ -63,6 +63,29 @@ export function certNo(it: Pick<Item, 'serial'>): string {
   return 'GC-' + String(it.serial).padStart(4, '0');
 }
 
+// 種類：サイズやタグの書き方から帽子を見分ける（それ以外はTシャツ）
+export function kindOf(it: Pick<Item, 'tag' | 'cond' | 'title' | 'size'>): 'CAP' | 'TEE' {
+  // フリーサイズ（OS）は帽子
+  if ((it.size || '').toUpperCase() === 'OS') return 'CAP';
+  return /\b(cap|hat|snapback|trucker|crown|structured front)\b/i.test(`${it.tag} ${it.cond} ${it.title}`) ? 'CAP' : 'TEE';
+}
+
+// 記録番号：保管地-年代-種類-サイズ-通し番号（例 TYO-90S-TEE-L-0012）
+export function archiveId(it: Pick<Item, 'serial' | 'era' | 'size' | 'tag' | 'cond' | 'title'>): string {
+  const era = it.era && it.era !== 'other' ? it.era.toUpperCase() : 'XX';
+  const size = (it.size || 'OS').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'OS';
+  return ['TYO', era, kindOf(it), size, String(it.serial).padStart(4, '0')].join('-');
+}
+
+// 記録日：MM/DD/YY（東京時間）
+export function recDate(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(+d)) return '--/--/--';
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Tokyo', month: '2-digit', day: '2-digit', year: '2-digit' }).formatToParts(d);
+  const g = (t: string) => p.find((x) => x.type === t)?.value || '--';
+  return `${g('month')}/${g('day')}/${g('year')}`;
+}
+
 export function metaLine(it: Item): string {
   const p: string[] = [];
   if (it.year) p.push(it.year);
