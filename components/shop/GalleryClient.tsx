@@ -37,7 +37,6 @@ const ROOMS: RoomDef[] = [
   { key: 'rack', dp: 'rack', max: 40, en: 'Pants rack', ja: 'パンツのラック', den: 'A double-sided chrome rack, pants on both faces.', dja: '両面のクロームのラック。前と後ろにパンツ。', pick: (i) => i.line === 'bottoms' },
   { key: 'car', dp: 'car', max: 0, exhibit: true, en: 'Lowrider — by the window', ja: 'ローライダー — 窓ぎわに', den: 'Candy paint, lace and gold leaf on hydraulics, with the beach behind the glass. Sample display — not for sale.', dja: 'キャンディ塗装・レース・金の線、油圧で弾む。ガラスの向こうは砂浜。見本の展示で、売り物ではありません。', pick: () => false },
   { key: 'bike', dp: 'bike', max: 0, exhibit: true, en: 'Custom BMX', ja: 'カスタムBMX', den: 'Chrome frame and gold parts on a turning plinth, surfboards in the corner. Sample display — not for sale.', dja: 'クロームのフレームと金のパーツ、回る台。角にはサーフボード。見本の展示で、売り物ではありません。', pick: () => false },
-  { key: 'yacht', dp: 'yacht', max: 0, exhibit: true, en: 'On the sand — Nocturne', ja: '砂浜 — ヨット「Nocturne」', den: 'Step out onto the deck: an original 8.6 m day cruiser on the sand, the pier and its wheel down the beach. Sample display — not for sale.', dja: 'デッキへ出ると、砂浜にオリジナルの8.6mのデイクルーザー。浜の先には桟橋と観覧車。見本の展示で、売り物ではありません。', pick: () => false },
   { key: 'table', dp: 'table', max: 40, en: 'Tees by the glass', ja: 'Tシャツ — ガラスぎわ', den: 'Stone-top tables with chrome X legs, tees laid flat print side up.', dja: 'クロームのX脚に石の天板のテーブル。Tシャツは柄を上にして平置き。', pick: (i) => i.line === 'tops' && /Tee —/.test(i.title) },
   { key: 'back', dp: 'back', max: 40, en: 'Vintage & tour', ja: 'ヴィンテージ・ツアー', den: 'One-of-one vintage and tour merch on a glowing stage along the right wall.', dja: '右の壁の下から光るステージに、一点もののヴィンテージとツアーマーチ。', pick: (i) => !isLine(i) && kindOf(i) === 'garment' },
   { key: 'case', dp: 'case', max: 40, en: 'Small things', ja: '小物', den: 'A rounded glass case against navy panels, and two tilted display boards in front.', dja: '紺のパネルの前に角の丸いガラスケース。手前には斜めの陳列台を二台。', pick: (i) => i.line === 'acc' },
@@ -67,7 +66,7 @@ export default function GalleryClient({ initial }: { initial: ShopItem[] }) {
   const groups = useMemo(() => {
     // 同じ商品を二つの売り場に置かない。ひとつの売り場ごとに、種類をばらして選ぶ
     const used = new Set<string>();
-    return ROOMS.filter((r) => !['car', 'bike', 'yacht'].includes(r.key)).map((r) => {
+    return ROOMS.filter((r) => !['car', 'bike'].includes(r.key)).map((r) => {
       const cand = items.filter((i) => !used.has(i.id) && r.pick(i) && (i.img || i.pid));
       const seen = new Map<string, number>(), list: ShopItem[] = [];
       for (const i of cand) { const t = i.title.split(' —')[0]; if ((seen.get(t) || 0) >= (r.dp === 'table' ? 2 : 1) && cand.length > r.max) continue; seen.set(t, (seen.get(t) || 0) + 1); list.push(i); if (list.length >= r.max) break; }

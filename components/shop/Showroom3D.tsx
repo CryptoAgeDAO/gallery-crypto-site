@@ -466,11 +466,6 @@ export default function Showroom3D({ rooms, apiRef, onState, onPick, paused = fa
           stops[ri] = mobile ? { pos: V(1.0, 1.9, -2.4), look: V(4.4, 0.75, -6.6) } : { pos: V(1.6, 1.6, -3.4), look: V(4.4, 0.75, -6.6) };
           break;
         }
-        case 'yacht': { // 外：砂浜に上げたヨット。デッキから眺める
-          wantObjects = true; zoneOf[ri] = 'deck';
-          stops[ri] = mobile ? { pos: V(4.0, 2.6, -11.6), look: V(15, 1.0, -26) } : { pos: V(4.6, 2.3, -12.0), look: V(15, 1.1, -26) };
-          break;
-        }
         case 'table': { // 右奥のガラスぎわ：クロームの X 脚のテーブルを一列に、Tシャツを平置き
           const nt = n > 8 ? 3 : n > 3 ? 2 : 1, per = Math.ceil(n / nt), zs = [-1.4, -4.2, -7.0];
           for (let ti = 0; ti < nt; ti++) {
