@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { PUBLIC_ITEM_COLUMNS, type Item } from '@/lib/types';
 import type { ShopItem } from '@/components/shop/types';
 import { toShop } from '@/components/shop/toShop';
+import { normalize, type ShowroomCfg } from '@/lib/showroom';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
@@ -15,12 +16,16 @@ export const metadata: Metadata = {
 export default async function ShopRoom() {
   const db = supabase();
   let items: ShopItem[] = [];
+  let cfg: ShowroomCfg = normalize(null);
   if (db) {
-    const [s, i] = await Promise.all([
+    const [s, i, c] = await Promise.all([
       db.from('settings').select('sale_open').eq('id', 1).maybeSingle(),
       db.from('items').select(PUBLIC_ITEM_COLUMNS).eq('published', true).order('serial', { ascending: false }).limit(40),
+      // 管理画面で決めた配置（テーブルがまだなければ既定のまま）
+      db.from('showroom').select('config').eq('id', 1).maybeSingle(),
     ]);
+    cfg = normalize((c.data?.config as Partial<ShowroomCfg>) || null);
     items = (((i.data as unknown) as Item[]) || []).map((it) => toShop(it, Boolean(s.data?.sale_open)));
   }
-  return <GalleryClient initial={items} />;
+  return <GalleryClient initial={items} cfg={cfg} />;
 }

@@ -43,8 +43,9 @@ const loadTex = async (src: string): Promise<THREE.Texture | null> => {
   } catch { return null; }
 };
 
-export default function Showroom3D({ rooms, apiRef, onState, onPick, paused = false }: {
-  rooms: SRoom[]; apiRef: React.MutableRefObject<GalleryApi | null>; onState: (s: GState) => void; onPick: (id: string) => void; paused?: boolean;
+export type SProp = { id: string; url: string; room: string; dx: number; dz: number; ry: number; h: number };
+export default function Showroom3D({ rooms, props = [], apiRef, onState, onPick, paused = false }: {
+  rooms: SRoom[]; props?: SProp[]; apiRef: React.MutableRefObject<GalleryApi | null>; onState: (s: GState) => void; onPick: (id: string) => void; paused?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const cb = useRef({ onState, onPick, paused }); cb.current = { onState, onPick, paused };
@@ -536,6 +537,22 @@ export default function Showroom3D({ rooms, apiRef, onState, onPick, paused = fa
         }
       }
     });
+    // 管理画面で置いたオブジェクト（.glb）：売り場の陳列の中心から dx・dz ずらし、高さ h(m) にして床に立てる
+    if (props.length) {
+      const pl = new GLTFLoader();
+      for (const pr of props) {
+        const ri = rooms.findIndex((r) => r.key === pr.room); const st = stops[ri]; if (!st) continue;
+        pl.load(pr.url, (gltf) => {
+          if (!alive) return;
+          const o = gltf.scene, bx = new THREE.Box3().setFromObject(o), sz = bx.getSize(new THREE.Vector3()), c = bx.getCenter(new THREE.Vector3());
+          const k = Math.max(0.05, pr.h || 1) / Math.max(0.001, sz.y);
+          const g = new THREE.Group(); o.scale.setScalar(k); o.position.set(-c.x * k, -bx.min.y * k, -c.z * k); g.add(o);
+          g.position.set(st.look.x + (pr.dx || 0), 0, st.look.z + (pr.dz || 0)); g.rotation.y = ((pr.ry || 0) * Math.PI) / 180;
+          o.traverse((m) => { const me = m as THREE.Mesh; if (me.isMesh) { me.castShadow = !mobile; me.receiveShadow = !mobile; } });
+          scene.add(g);
+        }, undefined, () => report('object: ' + pr.url.split('/').pop()));
+      }
+    }
     // スキャンした立体を読み込む（この端末の IndexedDB から）。高さは測った着丈に合わせる
     if (scanSlots.length) {
       const loader = new GLTFLoader();
@@ -700,7 +717,7 @@ export default function Showroom3D({ rooms, apiRef, onState, onPick, paused = fa
       scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const mm = m.material as THREE.Material | THREE.Material[]; (Array.isArray(mm) ? mm : [mm]).forEach((x) => { (x as THREE.MeshStandardMaterial).map?.dispose(); x.dispose(); }); } });
       pm.dispose(); renderer.dispose(); renderer.domElement.remove();
     };
-  }, [rooms]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rooms, props]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div ref={host} className="gr-3d" />;
 }

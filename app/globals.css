@@ -4126,3 +4126,10 @@ body{background:#fff}
 .gr-take{background:rgba(255,255,255,.96)!important}
 .gr-fail{background:#fff!important;color:var(--u-ink)!important}
 @media (max-width:700px){.sq-tabs,.sq-sub{flex-wrap:nowrap!important;overflow-x:auto;white-space:nowrap;scrollbar-width:none;padding-bottom:4px}.sq-tabs::-webkit-scrollbar{display:none}.sq-tools input{width:120px}}
+/* 管理画面：ショールームの配置 */
+.sra-t{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
+.sra-t th{text-align:left;font-family:var(--u-mono);font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--u-mute);border-bottom:1px solid var(--u-ink);padding:6px 10px 6px 0}
+.sra-t td{border-bottom:1px solid var(--u-line);padding:8px 10px 8px 0;vertical-align:top}
+.sra-t td input:not([type=checkbox]),.sra-t td select{display:block;width:100%;margin-bottom:4px}
+.sra-t tr.off td{opacity:.45}
+.sra-t code{font-family:var(--u-mono);font-size:11px}

@@ -1,6 +1,8 @@
 'use client';
 // ショールームの画面（3D の上に重ねる UI）：いま見ている売り場の名前・売り場の移動・押した作品の詳細パネル。
 import { Component, useEffect, useMemo, useRef, useState } from 'react';
+import { normalize, type ShowroomCfg } from '@/lib/showroom';
+import { modelUrl } from '@/lib/supabase';
 import { ArHeader } from '../ArChrome';
 import dynamic from 'next/dynamic';
 import { useLang, LangToggle } from '../Lang';
@@ -53,7 +55,7 @@ function Fallback() {
   );
 }
 
-export default function GalleryClient({ initial }: { initial: ShopItem[] }) {
+export default function GalleryClient({ initial, cfg }: { initial: ShopItem[]; cfg?: ShowroomCfg }) {
   const { t, lang } = useLang();
   const [local, setLocal] = useState<ShopItem[]>([]);
   useEffect(() => { try { setLocal(JSON.parse(localStorage.getItem('gc-shop-local') || '[]')); } catch { /* 無視 */ } }, []);
@@ -64,7 +66,10 @@ export default function GalleryClient({ initial }: { initial: ShopItem[] }) {
   const groups = useMemo(() => {
     // 同じ商品を二つの売り場に置かない。ひとつの売り場ごとに、種類をばらして選ぶ
     const used = new Set<string>();
-    return ROOMS.map((r) => {
+    // 管理画面の配置：順番・オン／オフ・名前・点数
+    const C = normalize(cfg);
+    const defs = C.rooms.filter((c) => c.on).map((c) => { const r = ROOMS.find((x) => x.key === c.key); return r ? { ...r, en: c.en || r.en, ja: c.ja || r.ja, den: c.den || r.den, dja: c.dja || r.dja, max: c.max ?? r.max } : null; }).filter(Boolean) as RoomDef[];
+    return defs.map((r) => {
       const cand = items.filter((i) => !used.has(i.id) && r.pick(i) && (i.img || i.pid));
       const seen = new Map<string, number>(), list: ShopItem[] = [];
       for (const i of cand) { const t = i.title.split(' —')[0]; if ((seen.get(t) || 0) >= (r.dp === 'table' ? 2 : 1) && cand.length > r.max) continue; seen.set(t, (seen.get(t) || 0) + 1); list.push(i); if (list.length >= r.max) break; }
@@ -72,8 +77,9 @@ export default function GalleryClient({ initial }: { initial: ShopItem[] }) {
       list.forEach((i) => used.add(i.id));
       return { ...r, z: r.key, list };
     }).filter((r) => r.list.length || r.exhibit);
-  }, [items, phone]);
+  }, [items, phone, cfg]);
   const rooms: SRoom[] = useMemo(() => groups.map((g) => ({ key: g.key, dp: g.dp, pieces: g.list.map((i) => ({ id: i.id, title: i.title, code: i.code, kind: kindOf(i), tex: i.img || (i.pid ? cutout(i.pid) : ''), back: i.back, heightM: i.heightM, glbKey: i.glbKey })) })), [groups]);
+  const props3d = useMemo(() => normalize(cfg).props.filter((p) => p.on).map((p) => ({ ...p, url: modelUrl(p.path) })), [cfg]);
   const api = useRef<GalleryApi | null>(null);
   const [st, setSt] = useState<GState>({ room: 0, focus: null, moving: false, ready: false });
   // 診断：この画面で起きたエラーを画面の下に出す（iPhone で表示できない原因を確かめるため）
@@ -112,7 +118,7 @@ export default function GalleryClient({ initial }: { initial: ShopItem[] }) {
   return (
     <div className={`gr ${cur && !isG ? 'has-panel' : ''} ${isG ? 'taking' : ''} ${st.walking ? 'walking' : ''}`} translate="no">
       <Safe fallback={<Fallback />}>
-        {phone !== null && <Showroom3D paused={isG} rooms={rooms} apiRef={api} onState={setSt} onPick={(id) => { api.current?.focus(id); sfx('open'); }} />}
+        {phone !== null && <Showroom3D paused={isG} rooms={rooms} props={props3d} apiRef={api} onState={setSt} onPick={(id) => { api.current?.focus(id); sfx('open'); }} />}
       </Safe>
       {(st.lost || (slow && !st.ready)) && <Fallback />}
       {diag.length > 0 && <pre className="gr-diag">{diag.join('\n')}{'\n'}{typeof navigator !== 'undefined' ? navigator.userAgent : ''}</pre>}
