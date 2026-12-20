@@ -67,7 +67,7 @@ export default function Showroom3D({ rooms, apiRef, onState, onPick, paused = fa
     renderer.debug.onShaderError = (gl, prog, vs, fs) => { report('shader: ' + (gl.getProgramInfoLog(prog) || '') + ' ' + (gl.getShaderInfoLog(fs) || gl.getShaderInfoLog(vs) || '')); };
     renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cb.current.onState({ room: 0, focus: null, moving: false, ready: true, lost: true }); });
 
-    const scene = new THREE.Scene(); scene.background = new THREE.Color(0xbfdcf2);
+    const scene = new THREE.Scene(); scene.background = new THREE.Color(0xffffff); // 白い部屋（外の景色は置かない）
     const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.45;
     const camera = new THREE.PerspectiveCamera(mobile ? 70 : 50, 1, 0.05, 900); // スマホは画角を広げて、遠目に全体を
 
@@ -130,7 +130,8 @@ export default function Showroom3D({ rooms, apiRef, onState, onPick, paused = fa
       const w1 = new THREE.Mesh(new THREE.PlaneGeometry(D * 2, 0.8), washM); w1.position.set(-W + 0.012, 0.4, 0); w1.rotation.y = Math.PI / 2; scene.add(w1);
       for (const s of [-1, 1]) { const w2 = new THREE.Mesh(new THREE.PlaneGeometry(W - 1.6, 0.8), washM); w2.position.set(s * (W + 1.6) / 2, 0.4, D - 0.012); w2.rotation.y = Math.PI; scene.add(w2); } }
 
-    // ---- 外：ウッドデッキ・砂浜・海・空・山・桟橋と観覧車・ヤシの木・ライフガードの小屋 ----
+    // ---- 外：ウッドデッキ・砂浜・海・空・山・桟橋と観覧車・ヤシの木・ライフガードの小屋（作ったあとで外す：白い部屋にする） ----
+    const n0 = scene.children.length;
     const deckT = canvasTex(512, 512, (g, w, h) => { const n = 12; for (let i = 0; i < n; i++) { const l = 52 + Math.random() * 8; g.fillStyle = `hsl(28,${30 + Math.random() * 8}%,${l}%)`; g.fillRect(0, (i * h) / n, w, h / n); g.fillStyle = 'rgba(60,40,25,.45)'; g.fillRect(0, (i * h) / n, w, 2); for (let q = 0; q < 14; q++) { g.strokeStyle = `rgba(80,55,35,${Math.random() * 0.12})`; g.beginPath(); const y = (i * h) / n + Math.random() * (h / n); g.moveTo(0, y); g.lineTo(w, y + (Math.random() - 0.5) * 4); g.stroke(); } } }, [W / 1.5, DECK / 1.5]);
     plane(W * 2, DECK, new THREE.MeshStandardMaterial({ map: deckT, roughness: 0.7 }), 0, 0.004, -D - DECK / 2);
     box(W * 2, 0.55, 0.2, new THREE.MeshStandardMaterial({ color: 0x8a6a4c, roughness: 0.8 }), 0, -0.27, -D - DECK);
@@ -209,12 +210,14 @@ export default function Showroom3D({ rooms, apiRef, onState, onPick, paused = fa
       for (let i = 0; i < 3; i++) { const b = board(scene, i + 4); b.position.set(W - 0.5 - i * 0.55, 1.05, -D + 0.55); b.rotation.set(-0.12, 0.25, 0.05); }
       obs.push({ b: [W - 2.0, W, -D, -D + 1.0] }); }
 
-    // ---- 光：海側（奥）から差し込む昼の光 ----
+    // 外の景色とサーフボードを外す（海の動きの計算は残っても見えない）
+    for (const o of scene.children.slice(n0)) scene.remove(o);
+    // ---- 光：奥から差し込む昼の光 ----
     scene.add(new THREE.HemisphereLight(0xe4f1ff, 0xe8dcc4, 1.35));
     const sun = new THREE.DirectionalLight(0xfff4e2, 1.5); sun.position.set(-25, 30, -40); sun.target.position.set(0, 0, 2); scene.add(sun, sun.target);
     if (!mobile) { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 120 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4; sun.shadow.camera.updateProjectionMatrix(); }
     const fill = new THREE.DirectionalLight(0xffffff, 0.45); fill.position.set(6, 6, 12); scene.add(fill);
-    scene.fog = new THREE.Fog(0xdce9f2, 120, 650);
+    scene.fog = new THREE.Fog(0xffffff, 60, 400);
     // ---- 商品を置く ----
     const hits: THREE.Object3D[] = [];
     const spots = new Map<string, { look: THREE.Vector3; pos: THREE.Vector3; room: number }>();

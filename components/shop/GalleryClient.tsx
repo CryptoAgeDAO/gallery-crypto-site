@@ -1,6 +1,7 @@
 'use client';
 // ショールームの画面（3D の上に重ねる UI）：いま見ている売り場の名前・売り場の移動・押した作品の詳細パネル。
 import { Component, useEffect, useMemo, useRef, useState } from 'react';
+import { ArHeader } from '../ArChrome';
 import dynamic from 'next/dynamic';
 import { useLang, LangToggle } from '../Lang';
 import { sfx } from '@/lib/sfx';
@@ -29,7 +30,7 @@ class Safe extends Component<{ children: React.ReactNode; fallback: React.ReactN
 type RoomDef = { key: string; dp: DP; max: number; exhibit?: boolean; en: string; ja: string; den: string; dja: string; pick: (i: ShopItem) => boolean };
 const isLine = (i: ShopItem) => !!i.line;
 const ROOMS: RoomDef[] = [
-  { key: 'forms', dp: 'forms', max: 3, en: 'At the door — on the forms', ja: '入口 — トルソー', den: 'Three pieces on forms over a glowing plinth, the Pacific through the glass behind.', dja: '下から光る白い台のトルソーに3点。正面のガラスの向こうは太平洋。', pick: (i) => isLine(i) && /hoodie|jacket|crew/i.test(i.title) },
+  { key: 'forms', dp: 'forms', max: 3, en: 'At the door — on the forms', ja: '入口 — トルソー', den: 'Three pieces on forms over a glowing plinth, white walls all around.', dja: '下から光る白い台のトルソーに3点。正面のガラスの向こうは太平洋。', pick: (i) => isLine(i) && /hoodie|jacket|crew/i.test(i.title) },
   { key: 'scan', dp: 'scan', max: 4, exhibit: true, en: 'Your scans — in 3D', ja: 'スキャン — 立体のまま', den: 'Pieces you scanned in the Studio, shown as the carved 3D model on the glowing island (kept on this device).', dja: 'スタジオでスキャンした服を、彫り出した立体のまま中央の光る台に（この端末に保存）。', pick: (i) => !!i.glbKey || String(i.id).startsWith('scan-') },
   { key: 'wall', dp: 'wall', max: 40, en: 'Tops wall', ja: 'トップスの壁', den: 'Face-out on long chrome rails, slightly overlapped, with three curved white shelves of folded stock above.', dja: '長いクロームのレールに少しずつ重ねて掛け、その上に白い曲線の棚を三段。棚にはたたんだ服。', pick: (i) => i.line === 'tops' && !/Tee —/.test(i.title) },
   { key: 'outer', dp: 'outer', max: 40, en: 'Outerwear', ja: 'アウター', den: 'Jackets and coats on one rail by the door.', dja: 'ジャケットとコートを、入口側のレールに一列。', pick: (i) => i.line === 'outer' },
@@ -66,7 +67,7 @@ export default function GalleryClient({ initial }: { initial: ShopItem[] }) {
   const groups = useMemo(() => {
     // 同じ商品を二つの売り場に置かない。ひとつの売り場ごとに、種類をばらして選ぶ
     const used = new Set<string>();
-    return ROOMS.map((r) => {
+    return ROOMS.filter((r) => !['car', 'bike', 'yacht'].includes(r.key)).map((r) => {
       const cand = items.filter((i) => !used.has(i.id) && r.pick(i) && (i.img || i.pid));
       const seen = new Map<string, number>(), list: ShopItem[] = [];
       for (const i of cand) { const t = i.title.split(' —')[0]; if ((seen.get(t) || 0) >= (r.dp === 'table' ? 2 : 1) && cand.length > r.max) continue; seen.set(t, (seen.get(t) || 0) + 1); list.push(i); if (list.length >= r.max) break; }
@@ -120,11 +121,7 @@ export default function GalleryClient({ initial }: { initial: ShopItem[] }) {
       {diag.length > 0 && <pre className="gr-diag">{diag.join('\n')}{'\n'}{typeof navigator !== 'undefined' ? navigator.userAgent : ''}</pre>}
       <div className={`gr-veil ${st.ready ? 'off' : ''}`}><em>Gallery Crypto</em><span>{t('Opening the showroom…', 'ショールームをひらいています…')}</span></div>
 
-      <header className="gr-top">
-        <a href="/shop">← {t('Shop', 'ショップ')}</a>
-        <a className="gr-logo notranslate" href="/">Gallery Crypto</a>
-        <span className="gr-r"><LangToggle /></span>
-      </header>
+      <div className="gr-arhd"><ArHeader section={t('Showroom', 'ショールーム')} nav={[['/', 'Archive', 'アーカイブ'], ['/shop', 'Shop', 'ショップ'], ['/shop/rail', 'Rail', 'レール'], ['/shop/room', 'Showroom', 'ショールーム']]} /></div>
 
       {g && (
         <div className={`gr-room ${st.moving ? 'out' : ''} ${cur ? 'dim' : ''}`} key={label}>
@@ -170,7 +167,7 @@ export default function GalleryClient({ initial }: { initial: ShopItem[] }) {
             <p className="gr-sub">{cur.sub}</p>
             <strong className="gr-price">{cur.price}</strong>
             <p className="gr-desc">{cur.desc}</p>
-            {cur.facts.length > 0 && <dl>{cur.facts.slice(0, 6).map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>}
+            <dl className="ar-rec"><div><dt>Archive ID</dt><dd>{cur.code}</dd></div>{cur.facts.slice(0, 6).map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>
             <div className="gr-buy">
               {cur.buy === 'stripe' && <BuyButton itemId={cur.id} />}
               {cur.buy !== 'sold' && <AddToCart line={lineOf({ ...cur, src: cur.img || (cur.pid ? cutout(cur.pid) : '') })} />}

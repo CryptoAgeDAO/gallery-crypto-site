@@ -2,7 +2,8 @@
 // レールのページ：白い売り場に一本のレール。押した一着が真ん中に寄り、ほかはぼける。
 // サイトで公開した商品は自動でレールに掛かる（20秒ごとに取り直し）。商品がまだないときは見本を掛ける。
 import { useEffect, useMemo, useState } from 'react';
-import { LangToggle, useLang } from '../Lang';
+import { useLang } from '../Lang';
+import { ArFooter, ArHeader } from '../ArChrome';
 import { supabase } from '@/lib/supabase';
 import { PUBLIC_ITEM_COLUMNS, type Item } from '@/lib/types';
 import type { ShopItem } from './types';
@@ -43,13 +44,17 @@ export default function RailPage({ initial, saleOpen }: { initial: ShopItem[]; s
   }, [pool, fid]);
 
   return (
-    <div className="rp" translate="no">
-      <header className="rp-top">
-        <a href="/shop">← {t('Shop', 'ショップ')}</a>
-        <a className="rp-logo notranslate" href="/">GALLERY CRYPTO</a>
-        <span className="rp-r"><a href="/shop/room">{t('Showroom', 'ショールーム')}</a><LangToggle /></span>
-      </header>
+    <div className="rp mo ar" translate="no">
+      <ArHeader section={t('Rail', 'レール')} nav={[['/', 'Archive', 'アーカイブ'], ['/shop', 'Shop', 'ショップ'], ['/shop/rail', 'Rail', 'レール'], ['/shop/room', 'Showroom', 'ショールーム']]} />
+      <div className="ar-bar rp-bar"><h1 className="ar-h">{t('The rail', 'レール')} <span>({items.length})</span></h1><span className="rp-hintx">{t('Pull a piece off the rail to read its record', '一着をレールから外すと、記録が読めます')}</span></div>
       <div className="rp-stage"><HangRail solid items={items} focusId={fid} onFocus={focus} /></div>
+      <section className="ar-list rp-list" aria-label={t('Records on the rail', 'レールの記録')}>
+        <table className="rp-table">
+          <thead><tr><th>Archive ID</th><th>{t('Title', 'タイトル')}</th><th>{t('Line', '説明')}</th><th>{t('Price', '価格')}</th></tr></thead>
+          <tbody>{items.map((i) => <tr key={i.id} aria-current={i.id === fid} onClick={() => focus(i.id)}><td>{i.code}</td><td>{i.title}</td><td>{i.sub}</td><td>{i.price}</td></tr>)}</tbody>
+        </table>
+      </section>
+      <ArFooter />
     </div>
   );
 }
