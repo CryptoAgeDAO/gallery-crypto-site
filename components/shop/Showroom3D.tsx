@@ -15,9 +15,8 @@ import { isPhone } from '@/lib/device';
 import { loadImage } from '@/lib/imgQueue';
 import { getModel } from '@/lib/modelStore';
 import type { GalleryApi, GState } from './Gallery3D';
-import { buildHall } from './exhibits';
 
-export type DP = 'forms' | 'scan' | 'wall' | 'outer' | 'table' | 'rack' | 'back' | 'caps' | 'case' | 'art' | 'car' | 'bike' | 'yacht';
+export type DP = 'forms' | 'scan' | 'wall' | 'outer' | 'table' | 'rack' | 'back' | 'caps' | 'case' | 'art';
 export type SPiece = { id: string; title: string; code?: string; kind: 'garment' | 'cap' | 'art'; tex: string; back?: string; heightM?: number; glbKey?: string };
 export type SRoom = { key: string; dp: DP; pieces: SPiece[] };
 
@@ -379,7 +378,7 @@ export default function Showroom3D({ rooms, apiRef, onState, onPick, paused = fa
 
     // ---- 売り場 ----
     const zoneOf: Zone[] = [];
-    let wantObjects = false;
+
     const scanSlots: { g: THREE.Group; p: SPiece; ri: number }[] = [];
     const placard = (x: number, z: number, ry: number, title: string, line: string) => {
       const g = grp(x, z, ry); box(0.05, 0.95, 0.05, white, 0, 0.475, 0, g);
@@ -454,16 +453,6 @@ export default function Showroom3D({ rooms, apiRef, onState, onPick, paused = fa
           if (b.length) rackFree(grp(-5.6, 0.45, Math.PI), b, 4.0, ri, V(0, 0, -1));
           obs.push({ b: [-7.7, -3.5, 0.0, 1.2] });
           stops[ri] = mobile ? { pos: V(-3.4, 2.1, 4.6), look: V(-5.6, 1.1, 0.6) } : { pos: V(-3.6, 1.85, 3.9), look: V(-5.6, 1.15, 0.6) };
-          break;
-        }
-        case 'car': { // 左奥：ガラスの前にローライダー。窓の外は海
-          wantObjects = true;
-          stops[ri] = mobile ? { pos: V(0.4, 2.4, -0.4), look: V(-7.0, 0.8, -5.6) } : { pos: V(-0.8, 1.9, -1.4), look: V(-7.0, 0.85, -5.6) };
-          break;
-        }
-        case 'bike': { // 右奥：回る台のカスタムBMX
-          wantObjects = true;
-          stops[ri] = mobile ? { pos: V(1.0, 1.9, -2.4), look: V(4.4, 0.75, -6.6) } : { pos: V(1.6, 1.6, -3.4), look: V(4.4, 0.75, -6.6) };
           break;
         }
         case 'table': { // 右奥のガラスぎわ：クロームの X 脚のテーブルを一列に、Tシャツを平置き
@@ -547,15 +536,6 @@ export default function Showroom3D({ rooms, apiRef, onState, onPick, paused = fa
         }
       }
     });
-    // 車・自転車・ヨット（最初の画面が出てから）
-    const CAR = { x: -7.0, z: -5.6, ry: -0.25 }, BIKE = { x: 4.4, z: -6.6 }, YACHT = { x: 15, z: -26, ry: -0.9 };
-    let objTick: ((now: number) => void) | null = null;
-    if (wantObjects) {
-      { const ux = Math.cos(CAR.ry), uz = -Math.sin(CAR.ry); for (const o of [-2.3, 0, 2.3]) obs.push({ c: [CAR.x + ux * o, CAR.z + uz * o, 1.7] }); }
-      obs.push({ c: [BIKE.x, BIKE.z, 1.3] });
-      placard(-2.9, -3.0, 0.9, 'Candy Hardtop', 'Candy paint · lace · hydraulics'); placard(2.4, -5.2, -0.8, 'Custom BMX', 'Chrome frame · gold parts');
-      setTimeout(() => { if (!alive) return; try { objTick = buildHall(scene, mobile, shadowT, 'beach', { car: CAR, bike: BIKE, yacht: { x: YACHT.x, z: YACHT.z, ry: YACHT.ry } }).tick; } catch (e) { report('objects: ' + String(e)); } }, 600);
-    }
     // スキャンした立体を読み込む（この端末の IndexedDB から）。高さは測った着丈に合わせる
     if (scanSlots.length) {
       const loader = new GLTFLoader();
@@ -708,7 +688,7 @@ export default function Showroom3D({ rooms, apiRef, onState, onPick, paused = fa
       tmp.copy(cur.pos).addScaledVector(dir, dist * (1 - zoom));
       camera.position.copy(tmp); camera.lookAt(tmp.clone().addScaledVector(dir, Math.max(0.5, dist * zoom)));
       }
-      if (!reduce) { spinners.forEach((s, i) => { s.rotation.y = Math.sin(t * 0.35 + i * 1.3) * 0.9; }); swayers.forEach((s) => { s.o.rotation.z = Math.sin(t * 1.1 + s.ph) * 0.02; s.o.rotation.y = Math.sin(t * 0.6 + s.ph) * 0.08; }); objTick?.(now); slowSpin.forEach((s) => { s.rotation.y = t * 0.25; }); wheels.forEach((w) => { w.rotation.z = t * 0.05; }); seaT.offset.y = (t * 0.004) % 1; foams.forEach((f, i) => { f.position.z = (f.userData.z0 as number) + Math.sin(t * 0.5 + i) * 1.2; (f.material as THREE.MeshBasicMaterial).opacity = (i ? 0.45 : 0.85) * (0.75 + 0.25 * Math.sin(t * 0.5 + i)); }); }
+      if (!reduce) { spinners.forEach((s, i) => { s.rotation.y = Math.sin(t * 0.35 + i * 1.3) * 0.9; }); swayers.forEach((s) => { s.o.rotation.z = Math.sin(t * 1.1 + s.ph) * 0.02; s.o.rotation.y = Math.sin(t * 0.6 + s.ph) * 0.08; }); slowSpin.forEach((s) => { s.rotation.y = t * 0.25; }); wheels.forEach((w) => { w.rotation.z = t * 0.05; }); seaT.offset.y = (t * 0.004) % 1; foams.forEach((f, i) => { f.position.z = (f.userData.z0 as number) + Math.sin(t * 0.5 + i) * 1.2; (f.material as THREE.MeshBasicMaterial).opacity = (i ? 0.45 : 0.85) * (0.75 + 0.25 * Math.sin(t * 0.5 + i)); }); }
       if (cb.current.paused && !moving && !walking && !first) return;
       renderer.render(scene, camera);
       if (first) { first = false; emit(true); const gl = renderer.getContext(); const e = gl.getError(); if (e) report('gl error ' + e); if (!renderer.info.render.calls) report('nothing drawn'); }
