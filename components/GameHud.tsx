@@ -8,8 +8,7 @@ export type HudSection = { id: string; label: string; goal: string };
 
 // 達成バナーを出す（フォーム送信の成功時などに呼ぶ）
 export function hudBanner(title: string, sub?: string) {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(new CustomEvent('gx-banner', { detail: { title, sub } }));
+  void title; void sub; // 演出は使わない（静かな記録の書式に統一）
 }
 
 function Boot() {
@@ -86,7 +85,12 @@ function Clock() {
   return <span className="gx-clock">{now}</span>;
 }
 
-export default function GameHud({ sections = [], stats = [], goal }: { sections?: HudSection[]; stats?: string[]; goal?: string }) {
+export default function GameHud(props: { sections?: HudSection[]; stats?: string[]; goal?: string }) {
+  void props;
+  return null; // 演出は使わない
+}
+
+export function GameHudLegacy({ sections = [], stats = [], goal }: { sections?: HudSection[]; stats?: string[]; goal?: string }) {
   const { t } = useLang();
   const [cur, setCur] = useState(-1);
   const [heading, setHeading] = useState(0);

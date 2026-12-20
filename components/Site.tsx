@@ -8,7 +8,8 @@ import Events from '@/components/Events';
 import BuyButton from '@/components/BuyButton';
 import { MusicBar, PlayButton } from '@/components/Music';
 import { sfx } from '@/lib/sfx';
-import { LangToggle, useLang } from '@/components/Lang';
+import { useLang } from '@/components/Lang';
+import { ArFooter, ArHeader } from '@/components/ArChrome';
 import type { T } from '@/lib/i18n';
 import { hudBanner } from '@/components/GameHud';
 
@@ -239,18 +240,6 @@ function Contact({ email }: { email: string }) {
   );
 }
 
-// 東京の現在時刻（1分ごとに更新）
-function TokyoClock({ label }: { label: string }) {
-  const [now, setNow] = useState('');
-  useEffect(() => {
-    const f = () => setNow(new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' }));
-    f();
-    const id = setInterval(f, 15000);
-    return () => clearInterval(id);
-  }, []);
-  return <span className="ar-clock" suppressHydrationWarning>{label} <b>{now || '--:--'}</b> JST</span>;
-}
-
 // 作品の記録カード（項目名：値）
 function Record({ it, demo }: { it: Item; demo: boolean }) {
   const { t } = useLang();
@@ -286,17 +275,7 @@ export default function Site({ settings: s, items, events = [], sealed = [], mod
   return (
     <div className="mo ar">
       <a className="ar-skip" href="#pieces">{t('Skip to the pieces', '作品一覧へ移動')}</a>
-      <header className="ar-hd">
-        <a className="ar-wm notranslate" translate="no" href="/">Gallery Crypto <span>Archive</span></a>
-        <TokyoClock label="Tokyo" />
-        <nav className="ar-nav" aria-label="Site">
-          <a href="#pieces">{t('Pieces', '作品')}</a>
-          {events.length > 0 && <a href="#events">{t('Events', 'イベント')}</a>}
-          <a href="/proof">{t('Provenance', '来歴')}</a>
-          <a href="#contact">{t('Contact', 'お問い合わせ')}</a>
-          <LangToggle />
-        </nav>
-      </header>
+      <ArHeader />
 
       <section className="ar-intro">
         <p className="ar-kick">{def(s.launch, 'Release 2027 · Date TBA', '2027年発売 · 日程未定')}</p>
@@ -376,23 +355,13 @@ export default function Site({ settings: s, items, events = [], sealed = [], mod
         </div>
       </section>
 
-      <footer className="ar-ft" id="draw">
-        <div className="ar-join">
+      <ArFooter instagram={s.instagram} legal={s.sale_open} join={
+        <div className="ar-join" id="draw">
           <h2 className="ar-h">{t('Join the Archive', 'アーカイブに参加する')}</h2>
           <p>{t('Leave your email for the free 2027 release draw. No purchase necessary; winners buy by card or Apple Pay.', '2027年の発売時の無料抽選にメールアドレスで参加できます。購入は不要です。当選した方は、カードまたは Apple Pay で購入できます。')}</p>
           <DrawForm itemId={null} label={t('Join', '参加する')} />
         </div>
-        <div className="ar-ft-row">
-          <span>© Gallery Crypto · Tokyo</span>
-          <TokyoClock label={t('Local time', '現地時間')} />
-          <span className="ar-ft-links">
-            <a href="/privacy">{t('Privacy', 'プライバシー')}</a>
-            {s.sale_open && <a href="/legal">{t('Legal notice', '特定商取引法に基づく表記')}</a>}
-            <a href="/spec">{t('Specification', '仕様書')}</a>
-            {s.instagram && <a href={s.instagram} target="_blank" rel="noopener noreferrer">Instagram</a>}
-          </span>
-        </div>
-      </footer>
+      } />
 
       {open && <Detail it={open} demo={demo} saleOpen={s.sale_open} sealed={demo || sealed.includes(open.serial)} model={models[open.id]} onClose={() => setOpen(null)} />}
       <MusicBar />

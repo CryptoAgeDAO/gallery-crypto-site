@@ -7,13 +7,13 @@ export type Sfx = 'tick' | 'select' | 'open' | 'flip' | 'close' | 'coin' | 'deal
   | 'thunk' | 'servo' | 'seek' | 'ping' | 'tray' | 'boot-hum';
 
 let AC: AudioContext | null = null;
-let on = true;
+let on = false; // 効果音は使わない（静かな記録の書式に統一）
 let lastTick = 0;
 const listeners = new Set<(v: boolean) => void>();
 
 if (typeof window !== 'undefined') {
   try {
-    on = localStorage.getItem('gc-sfx') !== 'off';
+    /* 効果音は使わない */
   } catch {}
   document.addEventListener('pointerdown', () => on && ctx(), true);
 }
@@ -40,7 +40,7 @@ export function onSfxChange(fn: (v: boolean) => void) {
   };
 }
 export function setSfx(v: boolean) {
-  on = v;
+  void v;
   try {
     localStorage.setItem('gc-sfx', v ? 'on' : 'off');
   } catch {}

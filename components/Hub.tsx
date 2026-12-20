@@ -7,7 +7,8 @@ import { cutout as hubCut } from './shop/pieceArt';
 import { LINE } from '@/lib/catalog';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { LangToggle, useLang } from './Lang';
+import { useLang } from './Lang';
+import { ArFooter, ArHeader } from './ArChrome';
 import { ProjectPic } from './HubArt';
 import { Countdown, DrawShow, Meters, useReveal } from './HubFX';
 import dynamic from 'next/dynamic';
@@ -399,19 +400,9 @@ export default function Hub() {
   const vint = by('vintage').filter((p) => vf === 'all' || (vf === 'v' ? p.code.startsWith('GC-V') : p.code.startsWith('GC-U')));
 
   return (
-    <div className="hb kh cxh" translate="no">
-      {targets.length > 0 && <ParticleMorph targets={targets} active={hoverStage ?? stage} dim={stage > 0} />}
+    <div className="mo ar hb kh" translate="no">
       <div className="st-ann">{t('Demo — all pieces and people are fictional samples · Launching 2027', 'デモ版 — 作品・人物はすべて架空の見本です · 2027年始動')}</div>
-      <header className="hb-top">
-        <nav>{PILLARS.map((p) => <a key={p.k} href={`#${p.k}`}>{L(p)[0]}</a>)}</nav>
-        <a className="hb-logo notranslate" translate="no" href="/">Gallery Crypto</a>
-        <span className="kh-r">
-          <a href="/concept">{t('Concept', 'コンセプト')}</a>
-          <a href="/shop">{t('Shop', 'ショップ')}</a>
-          <SoundBtn />
-          <LangToggle />
-        </span>
-      </header>
+      <ArHeader section={t('Demo', 'デモ')} nav={[['#rwa', 'RWA', 'RWA'], ['#vintage', 'Vintage', '古着'], ['#art', 'Art', 'アート'], ['#events', 'Events', 'イベント']]} />
 
       <section className="kh-hero" id="top">
         <div className="kh-txt">
@@ -455,7 +446,7 @@ export default function Hub() {
             { href: '/concept', k: t('Concept', 'コンセプト'), h: t('One of one. On record.', '一点ものに、消えない記録を。'), pid: 't1', bg: '#2a2a2d', fg: '#e8e3d6', lab: [t('On Record Tour tee, 2027', 'On Record ツアーT、2027'), t('The back print is its own record', '背中のプリントはその一着の来歴')] },
           ];
         })()        .map((x, i) => (
-          <a key={x.href} href={x.href} className={`ap-p ${i % 2 ? 'r' : ''}`} style={{ background: x.bg, color: x.fg }} data-rv onClick={() => sfx('select')}>
+          <a key={x.href} href={x.href} className={`ap-p ${i % 2 ? 'r' : ''}`} data-rv onClick={() => sfx('select')}>
             <span className="ap-pic">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={hubCut(x.pid)} alt="" loading="lazy" /></span>
             <span className="ap-txt">
               <em>{String(i + 1).padStart(2, '0')} — {x.k}</em>
@@ -466,15 +457,6 @@ export default function Hub() {
           </a>
         ))}
       </section>
-      {/* ふわふわ浮かぶ、銀色の砂時計の風船（遊び心。押すといちばん上へ） */}
-      <button className={`ap-balloon ${away ? 'away' : ''}`} onClick={() => { sfx('tick'); scrollTo({ top: 0, behavior: 'smooth' }); }} aria-label={t('Back to top', 'いちばん上へ')}>
-        <svg viewBox="0 0 80 160" aria-hidden>
-          <defs><linearGradient id="apb" x1="0" x2="1"><stop offset="0" stop-color="#8d939a" /><stop offset=".35" stop-color="#f6f7f8" /><stop offset=".6" stop-color="#c3c8cd" /><stop offset="1" stop-color="#6f757c" /></linearGradient></defs>
-          <path d="M14 8 H66 Q68 8 66 12 L44 48 L66 84 Q68 88 66 92 H14 Q12 88 14 84 L36 48 L14 12 Q12 8 14 8 Z" fill="url(#apb)" stroke="#9aa0a6" strokeWidth="1" />
-          <path d="M22 14 L38 42" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity=".7" />
-          <path d="M40 92 v4 q-6 16 2 30 q8 14 -2 30" fill="none" stroke="#777" strokeWidth="1.2" />
-        </svg>
-      </button>
 
       {(['rwa', 'vintage', 'art'] as Pillar[]).map((k) => {
         const p = PILLARS.find((x) => x.k === k)!;
@@ -521,10 +503,7 @@ export default function Hub() {
         </div>
       </section>
 
-      <footer className="hb-foot">
-        <span>© Gallery Crypto · Tokyo · {t('Demo. Sample data only; nothing here is for sale yet.', 'デモ版。見本データのみで、まだ販売はしていません。')}</span>
-        <span><a href="/privacy">{t('Privacy', 'プライバシー')}</a> <a href="/legal">{t('Legal', '特商法')}</a></span>
-      </footer>
+      <ArFooter />
 
       {sel && <Detail p={sel} onClose={() => setSel(null)} evs={evs || []} goEvent={goEvent} />}
     </div>

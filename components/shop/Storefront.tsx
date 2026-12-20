@@ -2,6 +2,7 @@
 // ショップ（EC 店舗の形）：告知バー → ヘッダー（全画面メニュー・検索・カート）→ 大きなスライドショー → 新着 → カテゴリ別 → 特集 → ショールームへの入口 → お問い合わせ → フッター。
 // 商品をタップすると商品ページ（全画面）、カートは右から出る引き出し。サイトで公開した商品は自動で並ぶ。
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArFooter, TokyoClock } from '../ArChrome';
 import { LangToggle, useLang } from '../Lang';
 import BuyButton from '../BuyButton';
 import { PROJECTS, EVENTS0 } from '@/lib/hub';
@@ -171,9 +172,10 @@ export default function Storefront({ initial, saleOpen }: { initial: ShopItem[];
   const found = search !== null && search.trim() ? all.filter((i) => (i.title + ' ' + i.sub + ' ' + i.code).toLowerCase().includes(search.trim().toLowerCase())) : [];
 
   return (
-    <div className="sf kx" translate="no">
+    <div className="sf kx ar-shop" translate="no">
       <div className="sf-ann">
         <span key={ann}>{ANN[ann]}</span>
+        <TokyoClock label="Tokyo" />
         <button onClick={() => setPlay((v) => !v)} aria-label={play ? t('Pause', '一時停止') : t('Play', '再生')}>{play ? '❚❚' : '▶'}</button>
       </div>
       <header className="sf-top">
@@ -342,16 +344,7 @@ export default function Storefront({ initial, saleOpen }: { initial: ShopItem[];
         </main>
       )}
 
-      <footer className="sf-foot">
-        <div>
-          <b>GALLERY CRYPTO</b>
-          <span>{t('Tokyo · Launching 2027', '東京 · 2027年始動')}</span>
-        </div>
-        <div><b>{t('Shop', 'ショップ')}</b>{CATS.slice(0, 6).map((c) => <a key={c.k} href={`#c=${c.k}`}>{J ? c.ja : c.en}</a>)}</div>
-        <div><b>{t('Help', 'ヘルプ')}</b><a href="mailto:garellycrypto@gmail.com">{t('Contact', 'お問い合わせ')}</a><a href="/privacy">{t('Privacy', 'プライバシー')}</a><a href="/legal">{t('Legal notice', '特定商取引法に基づく表記')}</a><a href="/verify">{t('Verify a piece', '商品の記録を確かめる')}</a></div>
-        <div><b>{t('Payment', 'お支払い')}</b><span>{t('Card · Apple Pay', 'カード · Apple Pay')}</span><LangToggle /></div>
-        <p className="sf-fine">{t('Demo. Samples are fictional and not for sale; sales open in 2027.', 'デモ版。見本は架空の商品で、購入はできません。販売は2027年から。')}</p>
-      </footer>
+      <ArFooter />
 
       {/* 全画面メニュー */}
       {menu && (

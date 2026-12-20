@@ -1,12 +1,5 @@
-import type { Metadata } from 'next';
-import Hub from '@/components/Hub';
+import { ArchivePage } from '@/lib/archivePage';
 
-export const metadata: Metadata = {
-  title: 'Gallery Crypto — demo',
-  description: 'RWA vintage & collabs, a simple vintage shop, art projects, and fair event lotteries — one demo. All samples are fictional.',
-};
-
-// トップ：4本柱のデモ（以前のアーカイブページは /archive）
-export default function Page() {
-  return <Hub />;
-}
+// トップ：アーカイブ（記録カードの書式）。以前の4本柱のデモは /demo/pillars
+export const dynamic = 'force-dynamic';
+export default ArchivePage;

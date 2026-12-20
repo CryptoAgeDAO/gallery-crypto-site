@@ -3861,3 +3861,184 @@ html.mv-lock,html.mv-lock body{overflow:hidden}
 .ar-ft-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 24px;padding-top:18px;border-top:1px solid rgba(255,255,255,.2);font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.6)}
 .ar-ft .ar-clock{color:rgba(255,255,255,.6)}.ar-ft .ar-clock b{color:#fff}
 .ar-ft-links{display:flex;flex-wrap:wrap;gap:16px}.ar-ft a{color:#fff;text-decoration:none}.ar-ft a:hover{text-decoration:underline}
+
+/* ════════════════════════════════════════════════════════════════════════
+   UNIFIED — 記録カードの書式をサイト全体に（2026.12）
+   白と黒、本文は Archivo / Noto Sans JP、項目名と番号は JetBrains Mono、細い罫線。
+   装飾・色の背景・セリフ体・影はこの層で打ち消す。
+   ════════════════════════════════════════════════════════════════════════ */
+:root{--u-paper:#fff;--u-ink:#111;--u-mute:#6f6f6a;--u-line:#e5e5e1;--u-soft:#f2f2f0;--u-sans:"Archivo","Helvetica Neue",Helvetica,Arial,"Noto Sans JP",sans-serif;--u-mono:"JetBrains Mono",ui-monospace,Menlo,monospace}
+body{background:#fff}
+.mo,.ar,.os9,.lb-root,.fd,.sf,.hb,.cx,.rx-ar,.gm,.vf,.card-page,.cert{--paper:var(--u-paper);--ink:var(--u-ink);--mute:var(--u-mute);--line:var(--u-line);--soft:var(--u-soft);--fg:var(--u-ink);--bg:var(--u-paper);--muted:var(--u-mute);--tile:var(--u-soft);--serif:var(--u-sans);--sans:var(--u-sans);--mono:var(--u-mono);--disp:var(--u-sans);--ui:var(--u-sans)}
+.mo,.ar{background:#fff;color:var(--ink);font-family:var(--u-sans)}
+.mo h1,.mo h2,.mo h3,.ar h1,.ar h2,.ar h3{font-family:var(--u-sans)}
+.ar ::selection{background:#111;color:#fff}
+
+/* 共通ヘッダー：ナビは小さく等幅 */
+.ar-hd .lang,.ar-hd [class*=lang]{font-family:var(--u-mono)}
+
+/* 共通フッター（列） */
+.ar-ft-cols{display:grid;gap:28px 24px;grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (min-width:860px){.ar-ft-cols{grid-template-columns:1.4fr 1fr 1fr 1fr}}
+.ar-ft-cols div{display:grid;gap:8px;align-content:start;font-size:13px}
+.ar-ft-cols b{font-family:var(--u-mono);font-size:11px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:#fff;margin-bottom:4px}
+.ar-ft-cols span{color:rgba(255,255,255,.6)}
+.ar-ft-cols a{color:rgba(255,255,255,.86)!important}
+
+/* 文書ページ（MoShell / RecordShell） */
+.ar-docpage .ar-intro{padding-bottom:clamp(28px,4vw,48px)}
+.ar-docpage .ar-intro h1{font-size:clamp(30px,4.6vw,54px)}
+.ar-docmain{margin:0 var(--pad);border-top:1px solid var(--ink);padding:24px 0 clamp(64px,9vw,120px);max-width:none;display:grid;gap:28px;font-size:15px;line-height:1.75}
+.ar-docmain>*{max-width:880px}
+.ar-docmain h2,.ar-docmain .mo-h2{font-family:var(--u-mono)!important;font-size:12px!important;font-weight:500!important;letter-spacing:.12em!important;text-transform:uppercase;margin:24px 0 0;padding-top:14px;border-top:1px solid var(--line);text-align:left!important}
+.ar-docmain h3{font-size:17px;font-weight:500;margin:8px 0 0}
+.ar-docmain p{margin:0}
+.ar-docmain a{color:var(--ink);text-underline-offset:3px}
+.ar-docmain table{width:100%;border-collapse:collapse;font-size:13px}
+.ar-docmain th{text-align:left;font-family:var(--u-mono);font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);border-bottom:1px solid var(--ink);padding:8px 12px 8px 0}
+.ar-docmain td{border-bottom:1px solid var(--line);padding:10px 12px 10px 0;vertical-align:top}
+.ar-docmain dl{margin:0}
+.ar-docmain code,.ar-docmain pre{font-family:var(--u-mono);font-size:12px}
+.ar-docmain pre{background:var(--soft);padding:16px;overflow:auto;border:0;border-radius:0}
+
+/* ボタン・入力欄を全ページで同じ形に */
+.mo .mo-btn,.ar .mo-btn,.ar .btn,.hb .hb-btn,.sf .sf-btn,.fd .fd-main,.os9 .btn.primary{border-radius:0!important;background:var(--u-ink)!important;color:#fff!important;border:1px solid var(--u-ink)!important;font-family:var(--u-mono)!important;font-size:11px!important;letter-spacing:.12em!important;text-transform:uppercase;box-shadow:none!important}
+.mo .mo-btn.ghost,.ar .mo-btn.ghost,.hb .hb-btn.ghost,.hb .hb-mini,.fd .fd-sub,.os9 .btn:not(.primary){border-radius:0!important;background:#fff!important;color:var(--u-ink)!important;border:1px solid var(--u-ink)!important;font-family:var(--u-mono)!important;letter-spacing:.08em;box-shadow:none!important}
+.mo input,.mo select,.mo textarea,.ar input,.ar select,.ar textarea,.hb input,.hb select,.os9 input,.os9 select,.os9 textarea{border-radius:0!important;font-family:var(--u-sans)}
+
+/* 角丸・影・色のついた背景を打ち消す */
+.ar [class*=card],.ar [class*=-sheet],.hb [class*=card],.hb [class*=-sheet],.mo [class*=card]{border-radius:0!important;box-shadow:none!important}
+.mo .mo-kicker,.mo .mo-no,.mo-ino,.mo .mo-fine{font-family:var(--u-mono)}
+
+/* 作品の詳細シート（アーカイブ・デモ共通） */
+.mo-modal{background:rgba(255,255,255,.94)!important;-webkit-backdrop-filter:blur(4px)!important;backdrop-filter:blur(4px)!important}
+.mo-sheet{background:#fff!important;color:var(--u-ink)!important;border:1px solid var(--u-ink)!important;box-shadow:none!important;font-family:var(--u-sans)!important}
+.mo-sheet .gx-brief{display:none}
+.mo-sheet .mo-dh{font-family:var(--u-sans)!important;font-weight:500;font-size:clamp(26px,3vw,36px);letter-spacing:-.005em}
+.mo-specs div{border-bottom:1px solid var(--u-line)}
+.mo-specs dt{font-family:var(--u-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--u-mute)}
+
+/* イベント（アーカイブ内） */
+.ar .mo-sec.ev{margin:0;border-top:1px solid var(--u-ink);padding:14px 0 clamp(56px,8vw,104px)}
+.ar .mo-sec.ev .mo-sh{display:flex;justify-content:space-between;text-align:left;font-family:var(--u-mono)!important;font-size:12px!important;letter-spacing:.12em;text-transform:uppercase}
+
+/* ── デモ（4本柱）：色面・浮遊物を外し、白と罫線に ── */
+.hb.ar{background:#fff!important;color:var(--u-ink)!important;text-shadow:none!important}
+.hb .st-ann{background:var(--u-soft);color:var(--u-mute);font-family:var(--u-mono);font-size:11px;letter-spacing:.08em;text-align:center;padding:8px 16px}
+.hb .kh-hero{background:none!important;min-height:0!important;padding:clamp(56px,9vw,120px) var(--pad) clamp(32px,5vw,56px)!important;display:block!important;color:var(--u-ink)!important}
+.hb .kh-hero::before,.hb .kh-hero::after{display:none!important}
+.hb .kh-txt{max-width:760px;text-align:left!important;margin:0!important}
+.hb .kh-kick{font-family:var(--u-mono)!important;font-size:11px!important;letter-spacing:.12em!important;color:var(--u-mute)!important;text-transform:uppercase}
+.hb .kh-txt h1{font-family:var(--u-sans)!important;font-weight:500!important;font-size:clamp(34px,5.4vw,64px)!important;line-height:1.08!important;letter-spacing:-.01em!important;color:var(--u-ink)!important}
+.hb .kh-lead{color:#3a3a37!important;font-size:15px!important}
+.hb .kh-ctas a{border-radius:0!important;background:var(--u-ink)!important;color:#fff!important;border:1px solid var(--u-ink)!important;font-family:var(--u-mono)!important;font-size:11px!important;letter-spacing:.12em;text-transform:uppercase}
+.hb .kh-ctas a.ghost{background:#fff!important;color:var(--u-ink)!important}
+.hb .kh-stats{font-family:var(--u-mono)}
+.hb .kh-tiles{margin:0 var(--pad) clamp(48px,7vw,88px)!important;border-top:1px solid var(--u-ink);padding-top:14px!important;gap:12px!important}
+.hb .kh-tile{background:none!important;color:var(--u-ink)!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+.hb .kh-tpic{background:var(--u-soft)!important;border-radius:0!important}
+.hb .ap{margin:0 var(--pad)!important;gap:12px!important}
+.hb .ap-p{background:var(--u-soft)!important;color:var(--u-ink)!important;border-radius:0!important}
+.hb .ap-txt b{font-family:var(--u-sans)!important;font-weight:500!important}
+.hb .ap-txt em,.hb .ap-txt i,.hb .ap-label{font-family:var(--u-mono)!important;font-style:normal!important;letter-spacing:.06em}
+.hb .hb-sec{margin:0 var(--pad)!important;padding:14px 0 clamp(56px,8vw,104px)!important;border-top:1px solid var(--u-ink)!important;background:none!important}
+.hb .hb-sh{text-align:left!important;display:grid!important;gap:6px!important;justify-items:start!important}
+.hb .hb-sh i{font-family:var(--u-mono)!important;font-style:normal;font-size:11px;color:var(--u-mute)}
+.hb .hb-sh h2{font-family:var(--u-mono)!important;font-size:12px!important;font-weight:500!important;letter-spacing:.12em!important;text-transform:uppercase;margin:0!important}
+.hb .hb-sh p{color:var(--u-mute)!important;font-size:14px}
+.hb .hb-card{background:none!important;border:0!important;color:var(--u-ink)!important}
+.hb .hb-cpic{background:var(--u-soft)!important;border-radius:0!important}
+.hb .hb-ccode{font-family:var(--u-mono)!important;font-size:10px!important;color:var(--u-mute)!important}
+.hb .hb-tabs button{border-radius:0!important;font-family:var(--u-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;background:none!important;border:0!important;color:var(--u-mute)}
+.hb .hb-tabs button[aria-pressed=true]{color:var(--u-ink);text-decoration:underline;text-underline-offset:6px}
+.hb .hb-flow li,.hb .hb-map>div{border-radius:0!important;background:var(--u-soft)!important;color:var(--u-ink)!important;box-shadow:none!important}
+.hb .hb-flow b,.hb .hb-map i{font-family:var(--u-mono)}
+
+/* ── ショップ：告知帯・ヘッダー・カードを記録の書式に ── */
+.sf.ar-shop{--pad:clamp(16px,3vw,40px);background:#fff;color:var(--u-ink);font-family:var(--u-sans)}
+.sf .sf-ann{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--u-soft)!important;color:var(--u-mute)!important;font-family:var(--u-mono)!important;font-size:11px!important;letter-spacing:.08em;text-transform:uppercase;padding:8px var(--pad)!important}
+.sf .sf-ann .ar-clock{margin-left:auto}
+.sf .sf-ann button{color:var(--u-mute)}
+.sf .sf-top{background:rgba(255,255,255,.9)!important;border-bottom:1px solid var(--u-line)!important;color:var(--u-ink)!important}
+.sf .sf-logo{font-family:var(--u-sans)!important;font-weight:600!important;letter-spacing:.24em!important;font-size:12px!important}
+.sf .sf-cats a{font-family:var(--u-mono)!important;font-size:11px!important;letter-spacing:.1em!important}
+.sf .sf-slide{border-radius:0!important}
+.sf .sf-stx em,.sf .sf-cta{font-family:var(--u-mono)!important;font-style:normal}
+.sf .sf-stx b{font-family:var(--u-sans)!important;font-weight:500!important}
+.sf [class*=sf-card],.sf .sf-grid>*{border-radius:0!important;box-shadow:none!important}
+.sf .sf-menu{background:#fff!important;color:var(--u-ink)!important}
+
+/* ── コンセプト ── */
+.cx .cx-logo,.cx .cx-n{font-family:var(--u-mono)!important}
+
+/* ── 購入まわり（RecordShell） ── */
+.rx-ar .rx-main{display:grid;gap:20px}
+.rx-ar .rx-h{display:none}
+
+/* ── iPhone の仮登録（/field） ── */
+.fd{background:#fff!important;color:var(--u-ink)!important;font-family:var(--u-sans)!important}
+.fd .fd-top{background:rgba(255,255,255,.92)!important;color:var(--u-ink)!important;border-bottom:1px solid var(--u-line)!important;font-family:var(--u-mono);letter-spacing:.1em;text-transform:uppercase;font-size:11px}
+.fd .fd-top b{font-family:var(--u-sans);font-weight:600;letter-spacing:.2em}
+.fd [class*=fd-card],.fd .fd-item,.fd .fd-sheet{border-radius:0!important;box-shadow:none!important;border:1px solid var(--u-line)!important;background:#fff!important}
+.fd button,.fd a{border-radius:0!important}
+.fd .fd-no,.fd [class*=fd-id]{font-family:var(--u-mono)!important}
+
+/* ── 管理画面（/admin） ── */
+.os9{background:#fff!important;font-family:var(--u-sans)!important}
+.os9-menu{background:rgba(255,255,255,.92)!important;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.os9-menu b{font-family:var(--u-sans)!important;font-size:12px!important;font-weight:600!important;letter-spacing:.24em!important}
+.os9 .os9-snd{display:none!important}
+.os9 .sec{border:0!important;border-top:1px solid var(--u-ink)!important;border-radius:0!important;box-shadow:none!important;background:#fff!important;padding:14px 0 28px!important}
+.os9 .sec h4{font-family:var(--u-mono);font-size:12px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;margin:0 0 12px}
+.os9 table th{font-family:var(--u-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--u-mute);font-weight:500}
+.os9 .status{font-family:var(--u-mono);font-size:12px}
+.os9 .m3d{border-color:var(--u-line)}
+.fi-row{border-radius:0!important;border-color:var(--u-line)!important}
+.fi-row img,.fi-noimg{border-radius:0!important}
+
+/* 効果音のボタンは使わない */
+.sfx-t,.os9-snd,[aria-label*="効果音"],[aria-label*="Sound effects"]{display:none!important}
+
+/* /field の細部：ベージュと角丸を外す（loupe の円だけ残す） */
+.fd,.fd-top,.fd-measure,.card-page{background:#fff!important}
+.fd-card,.fd-row,.fd-net{background:#fff!important;border-color:var(--u-line)!important;border-radius:0!important}
+.fd .fd-cam{background:var(--u-soft)!important;border:1px dashed #999!important;border-radius:0!important}
+.fd-cam svg,.fd .fd-add{color:var(--u-ink)!important}
+.fd-shots img,.fd .fd-add{border-radius:0!important;border-color:var(--u-line)!important;background:var(--u-soft)!important}
+.fd .fd-chips button,.fd-in,.fd .fd-row button,.fd .fd-mtop button,.fd .fd-save button,.fd-shot i,.fd-toast,.fd-row img{border-radius:0!important}
+.fd .fd-chips button,.fd-in,.fd .fd-row button,.fd .fd-mtop button{border-color:var(--u-line)!important}
+.fd-mode{background:var(--u-soft)!important;border-radius:0!important;padding:0!important;border:1px solid var(--u-ink)}
+.fd .fd-mode button{border-radius:0!important;font-family:var(--u-mono)!important;font-size:12px!important;letter-spacing:.06em}
+.fd .fd-mode button.on{background:var(--u-ink)!important;color:#fff!important;box-shadow:none!important}
+.fd-shot i.todo{background:#111d!important}.fd-shot i.ok{background:#111!important}
+.fd .fd-main{border-radius:0!important;font-size:13px!important;padding:16px!important}
+.fd-no b,.fd-no strong{font-family:var(--u-mono)!important}
+.fd-l,.fd-list h2{font-family:var(--u-mono)!important;font-size:11px!important;letter-spacing:.1em!important;text-transform:uppercase}
+.card-sheet{box-shadow:0 0 0 1px var(--u-line)!important}
+.card-help .cert-print{border-radius:0!important}
+
+/* コンセプト：黒い背景と粒子を白と罫線に */
+.cx{--bone:var(--u-ink);--dim:var(--u-mute);--brass:var(--u-ink);background:#fff!important;color:var(--u-ink)!important}
+.cx .cx-grain{display:none!important}
+.cx canvas{filter:invert(1) grayscale(1);opacity:.5}
+.cx h1,.cx h2{font-stretch:100%!important;font-weight:500!important;letter-spacing:-.02em!important}
+.cx-top{background:rgba(255,255,255,.9)!important;border-bottom:1px solid var(--u-line);color:var(--u-ink)!important}
+
+/* デモ（4本柱）のヒーローの光を消す */
+.hb .kh-hero,.hb .kh-hero *{background-image:none!important}
+.hb .kh-stats b{font-family:var(--u-sans)!important;font-weight:500}
+.hb .kh-stats span{font-family:var(--u-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+
+/* ショップ：スライドの色面を外し、見出しを落ち着かせる */
+.sf .sf-slide{background:var(--u-soft)!important;color:var(--u-ink)!important}
+.sf .sf-stx b{font-size:clamp(22px,3vw,40px)!important;text-transform:none!important;letter-spacing:-.005em!important}
+.sf .sf-dots button{border-radius:0!important}
+
+/* 3Dの部屋：ヘッダーの書体と丸いボタンをそろえる */
+.gr .gr-top,.rp .rp-top{font-family:var(--u-mono)!important}
+.gr [class*=logo],.rp [class*=logo]{font-family:var(--u-sans)!important;font-weight:600!important;letter-spacing:.24em!important;font-size:12px!important}
+.gr .gr-walk,.gr .gr-scanbtn,.gr-hint{border-radius:0!important;font-family:var(--u-mono)!important;font-size:11px!important;letter-spacing:.08em!important}
+.cx-arhd{position:fixed;top:0;left:0;right:0;z-index:20}.cx-arhd .ar-hd{--pad:clamp(16px,3vw,40px)}
+.cx p{color:#3a3a37!important}
+.cx [class*=kick],.cx-prog{color:var(--u-mute)!important}
+.gr h1,.gr h2,.gr h3,.gr [class*=title]{font-family:var(--u-sans)!important;font-weight:500!important}

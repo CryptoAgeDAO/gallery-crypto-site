@@ -3,6 +3,7 @@
 // 光の粒でできた服が、スクロールで「実物 → タグ → 記録（ハッシュの鎖）→ 来歴」と姿を変える。
 // 見本の服・記録・日付はすべて架空。ハッシュはこの端末で実際に計算した SHA-256（見本の文から）。
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArHeader } from '../ArChrome';
 import dynamic from 'next/dynamic';
 import { LangToggle, useLang } from '../Lang';
 import { cutout } from '../shop/pieceArt';
@@ -80,10 +81,7 @@ export default function Concept() {
         ))}
       </div>
 
-      <header className="cx-top">
-        <a className="cx-logo notranslate" href="/">GALLERY CRYPTO</a>
-        <nav><a href="/shop">{t('Shop', 'ショップ')}</a><a href="/verify">{t('Verify', '検証')}</a><LangToggle /></nav>
-      </header>
+      <div className="cx-arhd"><ArHeader section={t('Concept', 'コンセプト')} /></div>
       <nav className="cx-prog" aria-label={t('Chapters', '章')}>
         {NAV.map((n, k) => <button key={n} className={k === sec ? 'on' : ''} onClick={() => go(k)}><i />{String(k).padStart(2, '0')}<span>{n}</span></button>)}
       </nav>
