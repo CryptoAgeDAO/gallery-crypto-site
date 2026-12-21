@@ -4133,3 +4133,70 @@ body{background:#fff}
 .sra-t td input:not([type=checkbox]),.sra-t td select{display:block;width:100%;margin-bottom:4px}
 .sra-t tr.off td{opacity:.45}
 .sra-t code{font-family:var(--u-mono);font-size:11px}
+
+/* ── ショールーム（2026.12 作り直し）：静かなサンセリフ、小さな大文字、余白 ── */
+.gr2{--g2:"Archivo","Helvetica Neue",Helvetica,Arial,"Noto Sans JP",sans-serif;font-family:var(--g2)!important;color:#111}
+.gr2 .ar-hd{background:rgba(244,243,241,.82)!important;border-bottom:0!important}
+.gr2 .ar-hd,.gr2 .ar-hd *{font-family:var(--g2)!important}
+.g2-tabs{position:absolute;top:56px;left:0;right:0;z-index:11;display:flex;justify-content:center;flex-wrap:wrap;gap:4px 22px;padding:10px 20px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;transition:opacity .3s}
+.g2-tabs.dim{opacity:0;pointer-events:none}
+.g2-tabs button{background:none;border:0;padding:3px 0;color:#77756f;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit}
+.g2-tabs button:hover{color:#111}
+.g2-tabs button[aria-current=true]{color:#111;box-shadow:inset 0 -1px 0 #111}
+.g2-tabs sup{font-size:8px;margin-left:3px;color:#9a9893;letter-spacing:0}
+.g2-tabs .g2-walk{margin-left:12px;padding:3px 10px;border:1px solid #111;color:#111}
+.g2-tabs .g2-walk[aria-pressed=true]{background:#111;color:#fff}
+.g2-intro{position:absolute;left:clamp(16px,3vw,40px);top:118px;z-index:9;max-width:340px;pointer-events:none;transition:opacity .4s}
+.g2-intro{animation:g2in .6s ease both}@keyframes g2in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.g2-intro span{font-size:11px;letter-spacing:.1em;color:#77756f}
+.g2-intro h1{margin:6px 0 8px;font-family:var(--g2);font-weight:500;font-size:clamp(26px,2.6vw,38px);letter-spacing:-.01em;line-height:1;text-transform:uppercase}
+.g2-intro p{margin:0;font-size:13px;line-height:1.55;color:#3a3a37}
+.g2-arrow{position:absolute;top:50%;z-index:9;width:44px;height:44px;margin-top:-22px;border:0;background:rgba(255,255,255,.75);color:#111;font-size:18px;cursor:pointer}
+.g2-arrow.l{left:12px}.g2-arrow.r{right:12px}
+.g2-arrow:disabled{opacity:.25;cursor:default}
+.g2-arrow:not(:disabled):hover{background:#fff}
+.g2-strip{position:absolute;left:0;right:0;bottom:0;z-index:9;display:flex;gap:2px;overflow-x:auto;padding:0 clamp(16px,3vw,40px) 16px;scrollbar-width:none;justify-content:safe center}
+.g2-strip::-webkit-scrollbar{display:none}
+.g2-strip button{flex:none;width:104px;display:grid;gap:3px;text-align:left;background:rgba(255,255,255,.88);border:0;padding:8px 8px 10px;cursor:pointer;font:inherit;color:#111}
+.g2-strip button:hover{background:#fff}
+.g2-th{display:block;aspect-ratio:1;background:#f1f0ed;margin-bottom:4px}
+.g2-th img{width:100%;height:100%;object-fit:contain;padding:6%}
+.g2-strip b{font-weight:500;font-size:11px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.g2-strip em{font-style:normal;font-size:11px;color:#55534e}
+.g2-tip{position:absolute;z-index:12;pointer-events:none;transform:translate(14px,14px);display:grid;gap:1px;background:#fff;padding:8px 10px;min-width:150px;box-shadow:0 1px 0 rgba(0,0,0,.06)}
+.g2-tip span{font-size:9px;letter-spacing:.1em;color:#8a8883;text-transform:uppercase}
+.g2-tip b{font-weight:500;font-size:12px}
+.g2-tip em{font-style:normal;font-size:12px}
+.g2-panel{position:absolute;top:0;right:0;bottom:0;z-index:20;width:min(420px,100%);background:#fff;transform:translateX(100%);transition:transform .45s cubic-bezier(.2,.7,.2,1);overflow-y:auto}
+.g2-panel.on{transform:none}
+.g2-panel>div{display:grid;gap:14px;padding:16px clamp(18px,2.4vw,28px) 32px}
+.g2-ptop{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.1em;color:#77756f;text-transform:uppercase}
+.g2-ptop button{background:none;border:0;font:inherit;letter-spacing:inherit;text-transform:inherit;color:#111;cursor:pointer}
+.g2-pic{aspect-ratio:4/5;background:#f1f0ed}
+.g2-pic img{width:100%;height:100%;object-fit:contain;padding:8%}
+.g2-code{margin:0;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#8a8883}
+.g2-panel h2{margin:0;font-family:var(--g2)!important;font-weight:500;font-size:20px;line-height:1.25;text-transform:uppercase;letter-spacing:.01em}
+.g2-price{margin:0;font-size:14px}
+.g2-sw{display:flex;gap:6px;align-items:center}.g2-sw a{width:14px;height:14px;border:1px solid rgba(0,0,0,.2)}.g2-sw a[aria-current=true]{outline:1px solid #111;outline-offset:2px}.g2-sw small{font-size:11px;color:#77756f;margin-left:4px}
+.g2-buy{display:grid;gap:8px}
+.g2-buy button,.g2-buy a{width:100%;border-radius:0!important;background:#111!important;color:#fff!important;border:1px solid #111!important;padding:15px!important;font-family:var(--g2)!important;font-size:11px!important;letter-spacing:.14em!important;text-transform:uppercase;font-weight:500!important}
+.g2-fine{margin:0;font-size:11px;line-height:1.5;color:#77756f}
+.g2-desc{margin:0;font-size:13px;line-height:1.65;color:#3a3a37}
+.g2-det{border-top:1px solid #e5e5e1;padding-top:10px}
+.g2-det summary{font-size:11px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;list-style:none}
+.g2-det dl{margin:10px 0 0;display:grid}
+.g2-det dl div{display:grid;grid-template-columns:40% 1fr;gap:10px;padding:7px 0;border-bottom:1px solid #f0efec;font-size:12px}
+.g2-det dt{color:#8a8883;font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding-top:2px}
+.g2-det dd{margin:0}
+.g2-link{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#111}
+.g2-step{display:flex;justify-content:space-between;border-top:1px solid #e5e5e1;padding-top:12px}
+.g2-step button{background:none;border:0;font:inherit;font-size:11px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;color:#111}
+.gr2 .gr-veil{background:#f4f3f1!important}
+.gr2 .gr-veil em{font-family:var(--g2)!important}
+@media (max-width:760px){
+  .g2-tabs{top:50px;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;white-space:nowrap;gap:18px}
+  .g2-intro{top:96px;max-width:70%}.g2-intro p{display:none}.g2-intro h1{font-size:24px}
+  .g2-arrow{top:auto;bottom:178px;margin:0;width:38px;height:38px}
+  .g2-strip{justify-content:flex-start}.g2-strip button{width:110px}
+  .g2-panel{top:auto;height:78%;width:100%;transform:translateY(100%)}.g2-panel.on{transform:none}
+}

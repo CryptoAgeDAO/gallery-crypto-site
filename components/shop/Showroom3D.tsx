@@ -1,9 +1,9 @@
 'use client';
-// ショールーム：海に面したガラスのパビリオン（LA・サンタモニカの浜辺のイメージ）。
-// 奥と右奥は床から天井までのガラスで、外はウッドデッキ・砂浜・海・桟橋の観覧車・ヤシの木。軽さのため一部屋だけ。
-// 商品は種類ごとに場所を分けて陳列（DP）し、服は写真（見本は絵）から立体にする。押すと近づいて詳細が出る。
-// 中央の光る台には、スマートスキャンで彫り出した立体（この端末に保存した .glb）をそのまま並べる。
-// 車・自転車・ヨット・サーフボードは見本の展示（売り物ではない）。実在のブランドのロゴは使わない。
+// ショールーム（2026.12 作り直し）：白いギャラリーの回廊に、売り場ごとの「区画（ベイ）」が横に並ぶ。
+// 区画は細い白い仕切りで分かれ、奥の壁に小さな見出し。手前の通路を横に移動して、区画から区画へ。
+// 陳列（DP）は、回る台・壁の面出し・アーカイブの壁（記録番号つきのラベル）・ガラスの小箱など。
+// どの商品にも、番号と価格の小さなラベルが付く。マウスを重ねると少し持ち上がり、押すと近づいて詳細が出る。
+// 中央の台のスキャンは、この端末に保存した .glb を立体のまま。管理画面で置いた 3D オブジェクトも読み込む。
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -17,13 +17,12 @@ import { getModel } from '@/lib/modelStore';
 import type { GalleryApi, GState } from './Gallery3D';
 
 export type DP = 'forms' | 'scan' | 'wall' | 'outer' | 'table' | 'rack' | 'back' | 'caps' | 'case' | 'art';
-export type SPiece = { id: string; title: string; code?: string; kind: 'garment' | 'cap' | 'art'; tex: string; back?: string; heightM?: number; glbKey?: string };
-export type SRoom = { key: string; dp: DP; pieces: SPiece[] };
+export type SPiece = { id: string; title: string; code?: string; price?: string; kind: 'garment' | 'cap' | 'art'; tex: string; back?: string; heightM?: number; glbKey?: string };
+export type SRoom = { key: string; dp: DP; pieces: SPiece[]; title?: string };
+export type SProp = { id: string; url: string; room: string; dx: number; dz: number; ry: number; h: number };
 
-const W = 12, D = 9, H = 5, STG = 0.3, DECK = 4; // 半幅・半奥行・天井・右の壁のステージの高さ・デッキの奥行き
+const BAY = 11, H = 4.6, BACK = -3.2, FRONT = 8.2, PART = 0.9; // 区画の幅・天井・奥の壁・手前の壁・仕切りの手前端
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-type Zone = 'in' | 'deck';
-// スマホでは大きな絵（1024px 以上）を半分の大きさで描いて、メモリを軽くする
 let SMALL_TEX = false;
 function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void, rep?: [number, number]) {
   if (SMALL_TEX && Math.max(w, h) >= 1024) { w = Math.round(w / 2); h = Math.round(h / 2); }
@@ -32,7 +31,6 @@ function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: 
   if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); }
   return t;
 }
-// 絵を読み込んで貼る。スマホでは小さな画像に描き直してから使う（端末のメモリを節約）
 const loadTex = async (src: string): Promise<THREE.Texture | null> => {
   const im = await loadImage(src); if (!im) return null;
   try {
@@ -42,13 +40,14 @@ const loadTex = async (src: string): Promise<THREE.Texture | null> => {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   } catch { return null; }
 };
+const SANS = '"Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif';
 
-export type SProp = { id: string; url: string; room: string; dx: number; dz: number; ry: number; h: number };
-export default function Showroom3D({ rooms, props = [], apiRef, onState, onPick, paused = false }: {
-  rooms: SRoom[]; props?: SProp[]; apiRef: React.MutableRefObject<GalleryApi | null>; onState: (s: GState) => void; onPick: (id: string) => void; paused?: boolean;
+export default function Showroom3D({ rooms, props = [], apiRef, onState, onPick, onHover, paused = false }: {
+  rooms: SRoom[]; props?: SProp[]; apiRef: React.MutableRefObject<GalleryApi | null>; onState: (s: GState) => void; onPick: (id: string) => void;
+  onHover?: (id: string | null, x: number, y: number) => void; paused?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const cb = useRef({ onState, onPick, paused }); cb.current = { onState, onPick, paused };
+  const cb = useRef({ onState, onPick, onHover, paused }); cb.current = { onState, onPick, onHover, paused };
 
   useEffect(() => {
     const el = host.current; if (!el) return;
@@ -59,165 +58,79 @@ export default function Showroom3D({ rooms, props = [], apiRef, onState, onPick,
     try { renderer = new THREE.WebGLRenderer({ antialias: !mobile, powerPreference: mobile ? 'default' : 'high-performance' }); }
     catch { cb.current.onState({ room: 0, focus: null, moving: false, ready: true, lost: true }); return; }
     renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.2 : 2));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; renderer.outputColorSpace = THREE.SRGBColorSpace;
     if (!mobile) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
     el.appendChild(renderer.domElement);
-    // 診断：シェーダーが端末で動かないときは、その内容を画面の診断欄へ（原因を確かめるため）
     const report = (m: string) => { try { dispatchEvent(new CustomEvent('gc-3d-error', { detail: m })); } catch { /* 無視 */ } };
     renderer.debug.onShaderError = (gl, prog, vs, fs) => { report('shader: ' + (gl.getProgramInfoLog(prog) || '') + ' ' + (gl.getShaderInfoLog(fs) || gl.getShaderInfoLog(vs) || '')); };
     renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cb.current.onState({ room: 0, focus: null, moving: false, ready: true, lost: true }); });
 
-    const scene = new THREE.Scene(); scene.background = new THREE.Color(0xffffff); // 白い部屋（外の景色は置かない）
-    const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.45;
-    const camera = new THREE.PerspectiveCamera(mobile ? 70 : 50, 1, 0.05, 900); // スマホは画角を広げて、遠目に全体を
+    const scene = new THREE.Scene(); scene.background = new THREE.Color(0xf4f3f1);
+    const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.55;
+    const camera = new THREE.PerspectiveCamera(mobile ? 56 : 42, 1, 0.05, 300);
 
-    // ---- 材質 ----
-    const wallM = new THREE.MeshStandardMaterial({ color: 0xf5f7fa, roughness: 0.95 });
-    // 床：艶のある冷たい灰色の石のタイル（1.2m 角）。光がにじんで映る
+    // ---- 材質：白い壁、明るい灰色のコンクリートの床、細いクロームと黒 ----
+    const wallM = new THREE.MeshStandardMaterial({ color: 0xf7f6f3, roughness: 0.96 });
     const floorT = canvasTex(1024, 1024, (g, w, h) => {
-      for (let ty = 0; ty < 2; ty++) for (let tx = 0; tx < 2; tx++) {
-        const v = 178 + Math.random() * 14; g.fillStyle = `rgb(${v - 4},${v},${v + 8})`; g.fillRect(tx * w / 2, ty * h / 2, w / 2, h / 2);
-        for (let i = 0; i < 5; i++) { g.strokeStyle = `rgba(255,255,255,${0.04 + Math.random() * 0.05})`; g.lineWidth = 1 + Math.random() * 2; g.beginPath(); const x = tx * w / 2 + Math.random() * w / 2, y = ty * h / 2; g.moveTo(x, y); g.bezierCurveTo(x + 60, y + 150, x - 40, y + 300, x + 30, y + h / 2); g.stroke(); }
-      }
-      for (let i = 0; i < 9000; i++) { const v = 170 + Math.random() * 70; g.fillStyle = `rgba(${v - 4},${v},${v + 8},${Math.random() * 0.15})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
-      g.fillStyle = 'rgba(70,78,90,.5)'; for (const q of [0, w / 2]) { g.fillRect(q, 0, 2, h); g.fillRect(0, q, w, 2); } // 目地
-    }, [W / 1.2, D / 1.2]);
-    const floorM = new THREE.MeshStandardMaterial({ map: floorT, roughness: 0.13, metalness: 0.05 });
-    const white = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: 0.5 });
-    const black = new THREE.MeshStandardMaterial({ color: 0x151517, roughness: 0.45 });
-    const chrome = new THREE.MeshStandardMaterial({ color: 0xe8eaec, metalness: 1, roughness: 0.14 });
-    const topT = canvasTex(512, 256, (g, w, h) => { g.fillStyle = '#3a3e45'; g.fillRect(0, 0, w, h); for (let i = 0; i < 2600; i++) { const v = 70 + Math.random() * 120; g.fillStyle = `rgba(${v},${v + 4},${v + 10},${0.25 + Math.random() * 0.5})`; const r = 1 + Math.random() * 3; g.fillRect(Math.random() * w, Math.random() * h, r, r); } });
-    const topM = new THREE.MeshStandardMaterial({ map: topT, roughness: 0.18, metalness: 0.1 });
-    const navyM = new THREE.MeshStandardMaterial({ color: 0x1a2232, roughness: 0.25, metalness: 0.2 });
-    // ハンガー：黒一色のシンプルなもの（つや消しの黒＋いぶし銀の金具）
+      g.fillStyle = '#d9d7d2'; g.fillRect(0, 0, w, h);
+      let sd = 7; const r = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
+      for (let i = 0; i < 26000; i++) { const v = 196 + r() * 40; g.fillStyle = `rgba(${v},${v - 2},${v - 6},${r() * 0.18})`; g.fillRect(r() * w, r() * h, 2, 2); }
+      for (let i = 0; i < 60; i++) { const x = r() * w, y = r() * h, rr = 40 + r() * 160, gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, `rgba(255,255,255,${0.05 + r() * 0.05})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
+    }, [8, 4]);
+    const floorM = new THREE.MeshStandardMaterial({ map: floorT, roughness: 0.32, metalness: 0.02 });
+    const white = new THREE.MeshStandardMaterial({ color: 0xfcfbf9, roughness: 0.55 });
+    const black = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.5 });
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xe6e8ea, metalness: 1, roughness: 0.16 });
     const hSilver = new THREE.MeshStandardMaterial({ color: 0xb9bcc2, roughness: 0.22, metalness: 1 });
-    const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, roughness: 0.03, metalness: 0, side: THREE.DoubleSide, depthWrite: false });
-    const shadowT = canvasTex(128, 128, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(0,0,0,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+    const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, roughness: 0.02, metalness: 0, side: THREE.DoubleSide, depthWrite: false });
+    const glow = (c: number) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false });
+    const shadowT = canvasTex(128, 128, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(0,0,0,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+    const washT = canvasTex(256, 256, (g, w, h) => { const gr = g.createRadialGradient(w / 2, 0, 0, w / 2, 0, h); gr.addColorStop(0, 'rgba(255,248,236,.85)'); gr.addColorStop(0.5, 'rgba(255,248,236,.25)'); gr.addColorStop(1, 'rgba(255,248,236,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
     const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, p: THREE.Object3D = scene) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = !mobile; b.receiveShadow = !mobile; p.add(b); return b; };
     const rod = (a: THREE.Vector3, b: THREE.Vector3, r: number, m: THREE.Material, p: THREE.Object3D = scene) => { const l = a.distanceTo(b); const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, 12), m); c.position.copy(a).lerp(b, 0.5); c.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()); c.castShadow = !mobile; p.add(c); return c; };
     const softShadow = (x: number, z: number, w: number, d: number, o = 0.5, p: THREE.Object3D = scene) => { const s = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: shadowT, transparent: true, opacity: o, depthWrite: false })); s.rotation.x = -Math.PI / 2; s.position.set(x, 0.004, z); p.add(s); };
 
-    // ---- 建物：海に面したガラスのパビリオン ----
-    //   左の壁 x=-W（白）・入口の壁 z=+D（中央に入口）・右の壁 x=+W は手前半分だけ白、奥半分はガラス
-    //   奥 z=-D は床から天井までのガラス（中央はデッキへの開口）。外はウッドデッキ → 砂浜 → 海
-    const wheels: THREE.Object3D[] = [];
-    const obs: { c?: [number, number, number]; b?: [number, number, number, number] }[] = [];
-    const wallBox = (w: number, h: number, d: number, x: number, y: number, z: number) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallM); b.position.set(x, y, z); b.receiveShadow = !mobile; scene.add(b); return b; };
-    const plane = (w: number, d: number, m: THREE.Material, x: number, y: number, z: number, down = false) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); p.rotation.x = down ? Math.PI / 2 : -Math.PI / 2; p.position.set(x, y, z); p.receiveShadow = !down && !mobile; scene.add(p); return p; };
-    const glow = (c: number) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false });
-    plane(W * 2, D * 2, floorM, 0, 0, 0);
-    wallBox(0.2, H, D * 2, -W - 0.1, H / 2, 0);
-    wallBox(W - 1.6, H, 0.2, -(W + 1.6) / 2, H / 2, D + 0.1); wallBox(W - 1.6, H, 0.2, (W + 1.6) / 2, H / 2, D + 0.1); wallBox(3.2, H - 3.2, 0.2, 0, 3.2 + (H - 3.2) / 2, D + 0.1);
-    { const d = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), new THREE.MeshBasicMaterial({ color: 0xf2efe6, toneMapped: false })); d.position.set(0, 1.6, D + 0.2); d.rotation.y = Math.PI; scene.add(d); } // 入口の外の明るさ
-    wallBox(0.2, H, D, W + 0.1, H / 2, D / 2);
-    // ガラス：細い黒の縦枠を 2m ごとに。奥の中央は開いた引き戸（デッキへ出られる）
-    const mull = (x: number, z: number) => box(0.06, H, 0.06, black, x, H / 2, z);
-    for (let x = -W; x <= W + 0.01; x += 2) { if (Math.abs(x) < 2.1 && Math.abs(x) > 0.1) continue; mull(x, -D); }
-    for (const [a, b] of [[-W, -2.05], [2.05, W]] as [number, number][]) { const g = new THREE.Mesh(new THREE.PlaneGeometry(b - a, H), glass); g.position.set((a + b) / 2, H / 2, -D); scene.add(g); }
-    { const g = new THREE.Mesh(new THREE.PlaneGeometry(4.1, H - 3.4), glass); g.position.set(0, 3.4 + (H - 3.4) / 2, -D); scene.add(g); box(4.1, 0.08, 0.1, black, 0, 3.4, -D); }
-    for (let z = -D; z <= 0.01; z += 2) mull(W, z);
-    { const g = new THREE.Mesh(new THREE.PlaneGeometry(D, H), glass); g.position.set(W, H / 2, -D / 2); g.rotation.y = Math.PI / 2; scene.add(g); }
-    box(W * 2, 0.1, 0.12, black, 0, H - 0.05, -D); box(0.12, 0.1, D, black, W, H - 0.05, -D / 2);
-    // 天井と、部屋を横切る幅広の光の帯。屋根はデッキの上まで張り出す
-    const ceilM = new THREE.MeshStandardMaterial({ color: 0xf4f3ef, roughness: 1 });
-    plane(W * 2, D * 2, ceilM, 0, H, 0, true);
-    for (let z = -D + 1.4; z < D - 0.6; z += 2.3) { plane(W * 2 - 1.2, 0.7, glow(0xf8fbff), 0, H - 0.012, z, true); for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(W * 2 - 1.2, 0.12, 0.04), wallM); b.position.set(0, H - 0.06, z + s * 0.37); scene.add(b); } }
-    { const r = new THREE.Mesh(new THREE.BoxGeometry(W * 2 + 1.2, 0.34, DECK + 0.6), white); r.position.set(0, H + 0.17, -D - (DECK + 0.6) / 2); scene.add(r);
-      const u = plane(W * 2 + 1.2, DECK + 0.6, ceilM, 0, H - 0.005, -D - (DECK + 0.6) / 2, true); void u; }
-    // 壁の足もとの光
-    { const washT = canvasTex(8, 256, (g, w, h) => { const gr = g.createLinearGradient(0, h, 0, 0); gr.addColorStop(0, 'rgba(255,246,232,1)'); gr.addColorStop(0.25, 'rgba(255,246,232,.45)'); gr.addColorStop(1, 'rgba(255,246,232,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
-      const washM = new THREE.MeshBasicMaterial({ map: washT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5 });
-      const w1 = new THREE.Mesh(new THREE.PlaneGeometry(D * 2, 0.8), washM); w1.position.set(-W + 0.012, 0.4, 0); w1.rotation.y = Math.PI / 2; scene.add(w1);
-      for (const s of [-1, 1]) { const w2 = new THREE.Mesh(new THREE.PlaneGeometry(W - 1.6, 0.8), washM); w2.position.set(s * (W + 1.6) / 2, 0.4, D - 0.012); w2.rotation.y = Math.PI; scene.add(w2); } }
+    // ---- 建物：白い回廊。区画は x = i*BAY を中心に横へ並ぶ ----
+    const nb = Math.max(1, rooms.length), X0 = -BAY / 2 - 1.5, X1 = (nb - 1) * BAY + BAY / 2 + 1.5, LEN = X1 - X0, CX = (X0 + X1) / 2;
+    const obs: { b: [number, number, number, number] }[] = [];
+    { const f = new THREE.Mesh(new THREE.PlaneGeometry(LEN, FRONT - BACK), floorM); f.rotation.x = -Math.PI / 2; f.position.set(CX, 0, (FRONT + BACK) / 2); f.receiveShadow = !mobile; scene.add(f);
+      (floorM.map as THREE.Texture).repeat.set(LEN / 6, (FRONT - BACK) / 6); }
+    box(LEN, H, 0.2, wallM, CX, H / 2, BACK - 0.1).castShadow = false;
+    box(LEN, H, 0.2, wallM, CX, H / 2, FRONT + 0.1).castShadow = false;
+    box(0.2, H, FRONT - BACK, wallM, X0 - 0.1, H / 2, (FRONT + BACK) / 2).castShadow = false;
+    box(0.2, H, FRONT - BACK, wallM, X1 + 0.1, H / 2, (FRONT + BACK) / 2).castShadow = false;
+    { const c = new THREE.Mesh(new THREE.PlaneGeometry(LEN, FRONT - BACK), new THREE.MeshStandardMaterial({ color: 0xfbfaf8, roughness: 1 })); c.rotation.x = Math.PI / 2; c.position.set(CX, H, (FRONT + BACK) / 2); scene.add(c); }
+    // 幅木の影（壁と床のさかいに、細い黒の線）
+    box(LEN, 0.06, 0.02, new THREE.MeshStandardMaterial({ color: 0xdedad3, roughness: 0.9 }), CX, 0.03, BACK + 0.005).castShadow = false;
+    for (let i = 0; i < nb; i++) {
+      const x = i * BAY;
+      // 天井の光の線（区画ごとに2本）と、奥の壁を上から照らす光
+      for (const dz of [-1.6, 2.6]) { const l = new THREE.Mesh(new THREE.BoxGeometry(BAY * 0.62, 0.02, 0.07), glow(0xfffaf0)); l.position.set(x, H - 0.012, dz); scene.add(l); }
+      { const w = new THREE.Mesh(new THREE.PlaneGeometry(BAY * 0.9, H), new THREE.MeshBasicMaterial({ map: washT, transparent: true, opacity: 0.55, depthWrite: false })); w.position.set(x, H / 2, BACK + 0.012); scene.add(w); }
+      // 仕切り（区画の右端）
+      if (i < nb - 1) { const px = x + BAY / 2; box(0.16, H, PART - BACK, wallM, px, H / 2, (PART + BACK) / 2).castShadow = false; obs.push({ b: [px - 0.08, px + 0.08, BACK, PART] }); }
+    }
+    // 光：やわらかい全体光と、いまの区画を上から照らす影つきの光（カメラについてくる）
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xe7e2da, 0.9));
+    const key = new THREE.DirectionalLight(0xfff6ea, 1.5); key.position.set(2, 8, 6); scene.add(key); scene.add(key.target);
+    if (!mobile) { key.castShadow = true; key.shadow.mapSize.set(2048, 2048); const s = key.shadow.camera as THREE.OrthographicCamera; s.left = -7; s.right = 7; s.top = 7; s.bottom = -7; s.near = 1; s.far = 30; key.shadow.bias = -0.0004; key.shadow.radius = 4; }
+    const fill = new THREE.DirectionalLight(0xffffff, 0.35); fill.position.set(-6, 4, 8); scene.add(fill);
 
-    // ---- 外：ウッドデッキ・砂浜・海・空・山・桟橋と観覧車・ヤシの木・ライフガードの小屋（作ったあとで外す：白い部屋にする） ----
-    const n0 = scene.children.length;
-    const deckT = canvasTex(512, 512, (g, w, h) => { const n = 12; for (let i = 0; i < n; i++) { const l = 52 + Math.random() * 8; g.fillStyle = `hsl(28,${30 + Math.random() * 8}%,${l}%)`; g.fillRect(0, (i * h) / n, w, h / n); g.fillStyle = 'rgba(60,40,25,.45)'; g.fillRect(0, (i * h) / n, w, 2); for (let q = 0; q < 14; q++) { g.strokeStyle = `rgba(80,55,35,${Math.random() * 0.12})`; g.beginPath(); const y = (i * h) / n + Math.random() * (h / n); g.moveTo(0, y); g.lineTo(w, y + (Math.random() - 0.5) * 4); g.stroke(); } } }, [W / 1.5, DECK / 1.5]);
-    plane(W * 2, DECK, new THREE.MeshStandardMaterial({ map: deckT, roughness: 0.7 }), 0, 0.004, -D - DECK / 2);
-    box(W * 2, 0.55, 0.2, new THREE.MeshStandardMaterial({ color: 0x8a6a4c, roughness: 0.8 }), 0, -0.27, -D - DECK);
-    { const gl = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, 1.0), glass); gl.position.set(0, 0.5, -D - DECK + 0.05); scene.add(gl); rod(V(-W, 1.02, -D - DECK + 0.05), V(W, 1.02, -D - DECK + 0.05), 0.022, chrome); for (let x = -W; x <= W + 0.01; x += 2) rod(V(x, 0, -D - DECK + 0.05), V(x, 1.02, -D - DECK + 0.05), 0.014, chrome); }
-    const sandT = canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#e6d5b3'; g.fillRect(0, 0, w, h); for (let i = 0; i < 16000; i++) { const v = Math.random(); g.fillStyle = v < 0.5 ? `rgba(255,248,232,${Math.random() * 0.35})` : `rgba(150,120,85,${Math.random() * 0.2})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }, [60, 14]);
-    const SAND_Y = -0.55, SEA_Z = -D - DECK - 44;
-    { const s = new THREE.Mesh(new THREE.PlaneGeometry(900, 60), new THREE.MeshStandardMaterial({ map: sandT, roughness: 1 })); s.rotation.x = -Math.PI / 2; s.position.set(0, SAND_Y, SEA_Z + 30); scene.add(s);
-      const s2 = new THREE.Mesh(new THREE.PlaneGeometry(900, 300), new THREE.MeshStandardMaterial({ color: 0xd9c8a6, roughness: 1 })); s2.rotation.x = -Math.PI / 2; s2.position.set(0, SAND_Y - 0.02, 150); scene.add(s2); }
-    // 海：青の濃淡と白い波のすじ。ゆっくり流れる
-    const seaT = canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#2f7fb0'; g.fillRect(0, 0, w, h); for (let i = 0; i < 1400; i++) { g.fillStyle = Math.random() < 0.5 ? `rgba(255,255,255,${Math.random() * 0.22})` : `rgba(10,60,110,${Math.random() * 0.25})`; g.fillRect(Math.random() * w, Math.random() * h, 8 + Math.random() * 40, 1 + Math.random() * 2); } }, [70, 40]);
-    const seaM = new THREE.MeshStandardMaterial({ map: seaT, roughness: 0.18, metalness: 0.2, color: 0xbfe0f2 });
-    { const s = new THREE.Mesh(new THREE.PlaneGeometry(1600, 800), seaM); s.rotation.x = -Math.PI / 2; s.position.set(0, SAND_Y - 0.15, SEA_Z - 400); scene.add(s); }
-    const foamT = canvasTex(512, 32, (g, w, h) => { for (let x = 0; x < w; x += 2) { const a = 0.35 + Math.random() * 0.55; g.fillStyle = `rgba(255,255,255,${a})`; g.fillRect(x, h * 0.2 + Math.random() * h * 0.3, 2, h * 0.3 + Math.random() * h * 0.3); } }, [40, 1]);
-    const foams: THREE.Mesh[] = [];
-    for (const [z, o] of [[SEA_Z + 1.5, 0.9], [SEA_Z - 6, 0.55], [SEA_Z - 14, 0.35]] as [number, number][]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(900, 2.2), new THREE.MeshBasicMaterial({ map: foamT, transparent: true, opacity: o, depthWrite: false })); f.rotation.x = -Math.PI / 2; f.position.set(0, SAND_Y - 0.1, z); f.userData.z0 = z; scene.add(f); foams.push(f); }
-    // 空：上は青、水平線は白くかすむ
-    { const t = canvasTex(16, 512, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#5aa2dd'); gr.addColorStop(0.42, '#a9d2f0'); gr.addColorStop(0.5, '#f3efe6'); gr.addColorStop(0.53, '#d9e6ee'); gr.addColorStop(1, '#d9e6ee'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
-      const sky = new THREE.Mesh(new THREE.SphereGeometry(700, 32, 16), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false, toneMapped: false })); scene.add(sky); }
-    // 遠くの山なみ（左の水平線、かすんだ青）と、水平線の上の雲
-    { const t = canvasTex(2048, 256, (g, w, h) => {
-        g.clearRect(0, 0, w, h);
-        // 尾根の線は中点をずらしていく方法で（自然なギザギザ）。奥の山ほど淡く
-        const ridge = (n: number, rough: number) => { const r = new Array(n + 1).fill(0); r[0] = 0.5; r[n] = 0.3; for (let st = n; st > 1; st >>= 1) { for (let i = 0; i < n; i += st) { const m = i + st / 2; r[m] = (r[i] + r[i + st]) / 2 + (Math.random() - 0.5) * rough * (st / n); } } return r; };
-        for (const [c, a, base] of [['rgba(130,158,180,', 0.5, 0.62], ['rgba(98,128,152,', 0.78, 0.82]] as [string, number, number][]) {
-          const N = 256, r = ridge(N, 2.2); g.fillStyle = c + a + ')'; g.beginPath(); g.moveTo(0, h);
-          for (let i = 0; i <= N; i++) { const u = i / N, env = Math.max(0, Math.min(1, (0.5 - u) / 0.14)); const y = h - env * h * base * Math.max(0.12, Math.min(1, r[i])); g.lineTo(u * w, y); }
-          g.lineTo(w, h); g.fill();
-        }
-      });
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(600, 600, 70, 64, 1, true, Math.PI * 0.5, Math.PI), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.BackSide, depthWrite: false, fog: false })); m.position.y = 34 + SAND_Y - 0.2; scene.add(m); }
-    // 桟橋と観覧車（左手の海に突き出す。右手の水平線は山なみ）
-    { const px = -70, z0 = SEA_Z + 8, len = 170, pierM = new THREE.MeshStandardMaterial({ color: 0x9c8a74, roughness: 0.9 });
-      const dk = new THREE.Mesh(new THREE.BoxGeometry(16, 0.8, len), pierM); dk.position.set(px, 5, z0 - len / 2); scene.add(dk);
-      const piles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.35, 0.35, 6, 6), pierM, Math.ceil(len / 6) * 3); let k = 0; const mtx = new THREE.Matrix4();
-      for (let z = 0; z < len; z += 6) for (const dx of [-7, 0, 7]) { mtx.makeTranslation(px + dx, 2, z0 - z); piles.setMatrixAt(k++, mtx); } piles.count = k; scene.add(piles);
-      for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(5 + (i % 2) * 3, 3 + (i % 3), 6), new THREE.MeshStandardMaterial({ color: [0xf2ede2, 0x6f9fc0, 0xe7c06a, 0xf2ede2, 0xc85d4a][i], roughness: 0.8 })); b.position.set(px + (i % 2 ? -4 : 4), 6.9, z0 - 20 - i * 14); scene.add(b); }
-      const wc = V(px + 3, 20, z0 - 95), R = 13, wheel = new THREE.Group(); wheel.position.copy(wc); scene.add(wheel);
-      const wm = new THREE.MeshStandardMaterial({ color: 0xf6f3ec, roughness: 0.5 });
-      wheel.add(new THREE.Mesh(new THREE.TorusGeometry(R, 0.28, 6, 64), wm));
-      const n = mobile ? 12 : 20;
-      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; rod(V(0, 0, 0), V(Math.cos(a) * R, Math.sin(a) * R, 0), 0.08, wm, wheel); const car = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.2, 1.2), new THREE.MeshStandardMaterial({ color: [0xd84f3f, 0xf0c44a, 0x3f7fc8][i % 3], roughness: 0.6 })); car.position.set(Math.cos(a) * R, Math.sin(a) * R - 0.9, 0); wheel.add(car); }
-      for (const s of [-1, 1]) rod(V(wc.x - 4, 5.4, wc.z + s * 1.5), wc.clone().setZ(wc.z + s * 0.4), 0.3, wm); rod(V(wc.x + 4, 5.4, wc.z), wc.clone(), 0.3, wm);
-      wheels.push(wheel);
-      // ジェットコースターの線（白い鉄骨）
-      const pts: THREE.Vector3[] = []; for (let i = 0; i <= 40; i++) { const u = i / 40; pts.push(V(px - 5 + Math.sin(u * Math.PI * 2) * 3, 7 + Math.abs(Math.sin(u * Math.PI * 3)) * 7, z0 - 115 - u * 30)); }
-      scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 120, 0.25, 6), wm)); }
-    // ヤシの木（幹は少し曲がり、葉は垂れる）
-    const palm = (x: number, z: number, h: number, lean: number, rot: number) => {
-      const trunkM = new THREE.MeshStandardMaterial({ color: 0x8b7358, roughness: 0.95 }), leafM = new THREE.MeshStandardMaterial({ color: 0x3f6b3a, roughness: 0.8, side: THREE.DoubleSide });
-      const pts: THREE.Vector3[] = []; for (let i = 0; i <= 8; i++) { const u = i / 8; pts.push(V(x + Math.sin(rot) * lean * u * u, SAND_Y + u * h, z + Math.cos(rot) * lean * u * u)); }
-      scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.22, 6), trunkM));
-      const top = pts[pts.length - 1], nl = mobile ? 7 : 10;
-      for (let i = 0; i < nl; i++) {
-        const a = (i / nl) * Math.PI * 2 + rot, L = 3.4 + (i % 3) * 0.5, g = new THREE.PlaneGeometry(L, 0.7, 6, 1), pa = g.attributes.position;
-        for (let k = 0; k < pa.count; k++) { const u = (pa.getX(k) + L / 2) / L; pa.setY(k, pa.getY(k) * (1 - u * 0.85)); pa.setZ(k, -u * u * 1.6); }
-        g.computeVertexNormals(); const lf = new THREE.Mesh(g, leafM); lf.position.copy(top); lf.rotation.set(-Math.PI / 2 + 0.25, 0, a); lf.translateX(L / 2); scene.add(lf);
-      }
+    // ---- 文字の板（区画の見出し・商品のラベル） ----
+    const textPlate = (w: number, h: number, draw: (g: CanvasRenderingContext2D, W: number, H: number) => void, bg?: string) => {
+      const t = canvasTex(Math.round(w * 1000), Math.round(h * 1000), (g, W, H2) => { if (bg) { g.fillStyle = bg; g.fillRect(0, 0, W, H2); } else g.clearRect(0, 0, W, H2); draw(g, W, H2); });
+      return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: !bg, toneMapped: false }));
     };
-    for (const [x, z, h, l, r] of [[-19, -18, 9, 1.2, 0.4], [-25, -24, 11, 1.8, -0.3], [16, -17, 10, 1.5, -0.6], [24, -27, 12, 2, 0.5], [-6, -36, 8, 1, 2.2], [34, -20, 9, 1.4, 1]] as [number, number, number, number, number][]) palm(x, z, h, l, r);
-    // ライフガードの小屋（水色の小屋が脚の上に乗り、スロープがつく）
-    { const lx = 12, lz = SEA_Z + 12, y0 = SAND_Y; const lb = new THREE.MeshStandardMaterial({ color: 0x9fd3e6, roughness: 0.6 }), wh = new THREE.MeshStandardMaterial({ color: 0xf5f2ea, roughness: 0.7 });
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) rod(V(lx + sx * 1.2, y0, lz + sz * 1.2), V(lx + sx * 1.2, y0 + 2.4, lz + sz * 1.2), 0.08, wh);
-      box(3, 0.15, 3.2, wh, lx, y0 + 2.45, lz); box(2.6, 1.9, 2.4, lb, lx, y0 + 3.5, lz); box(3.0, 0.12, 2.8, wh, lx, y0 + 4.5, lz);
-      const rp = box(1.1, 0.08, 4.6, wh, lx, y0 + 1.2, lz + 3.5); rp.rotation.x = 0.55;
-      const t = canvasTex(256, 64, (g, w, h) => { g.fillStyle = '#e8524a'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = `700 ${h * 0.6}px Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('23', w / 2, h / 2); });
-      const sg = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.3), new THREE.MeshBasicMaterial({ map: t })); sg.position.set(lx, y0 + 4.1, lz + 1.21); scene.add(sg); }
-
-    // サーフボード：左奥の壁に横向きに掛ける（オリジナルの柄）。店の右奥の角にも三枚立てる
-    const board = (parent: THREE.Object3D, i: number) => {
-      const t = canvasTex(128, 512, (g, w, h) => { const pal = [['#f4efe4', '#2f6fa8'], ['#e9b949', '#f4efe4'], ['#2f4a35', '#e9e2d0'], ['#d6604d', '#f4efe4'], ['#15171a', '#d8c9a8']][i % 5]; g.fillStyle = pal[0]; g.fillRect(0, 0, w, h); g.fillStyle = pal[1]; if (i % 3 === 0) g.fillRect(w * 0.45, 0, w * 0.1, h); else if (i % 3 === 1) { for (let y = h * 0.3; y < h * 0.7; y += 30) g.fillRect(0, y, w, 12); } else { g.beginPath(); g.arc(w / 2, h * 0.62, w * 0.3, 0, 7); g.fill(); } });
-      const g = new THREE.SphereGeometry(0.5, 24, 10); g.scale(0.56, 2.1, 0.06);
-      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, roughness: 0.25 })); m.castShadow = !mobile; parent.add(m); return m;
+    // 商品のラベル：番号（灰）・名前・価格。壁や台の手前に小さく
+    const label = (parent: THREE.Object3D, p: SPiece, x: number, y: number, z: number, ry = 0, tilt = 0) => {
+      const m = textPlate(0.3, 0.1, (g, W, H2) => {
+        g.fillStyle = '#8a8883'; g.font = `500 ${H2 * 0.17}px ${SANS}`; g.fillText((p.code || '').toUpperCase(), W * 0.06, H2 * 0.3);
+        g.fillStyle = '#141414'; g.font = `500 ${H2 * 0.21}px ${SANS}`; let tt = p.title; while (g.measureText(tt).width > W * 0.88 && tt.length > 4) tt = tt.slice(0, -2); if (tt !== p.title) tt += '…'; g.fillText(tt, W * 0.06, H2 * 0.58);
+        g.fillStyle = '#141414'; g.font = `400 ${H2 * 0.19}px ${SANS}`; g.fillText(p.price || '', W * 0.06, H2 * 0.84);
+      }, '#ffffff');
+      m.position.set(x, y, z); m.rotation.set(-tilt, ry, 0); m.userData.id = p.id; parent.add(m); hits.push(m);
+      return m;
     };
-    { const g0 = new THREE.Group(); g0.position.set(-W + 0.12, 0, -6.2); g0.rotation.y = Math.PI / 2; scene.add(g0);
-      for (let i = 0; i < 4; i++) { const b = board(g0, i); b.rotation.z = Math.PI / 2; b.position.set(0, 1.3 + i * 0.75, 0.08); rod(V(-1.1, 1.3 + i * 0.75 - 0.08, 0), V(-1.1, 1.3 + i * 0.75 - 0.08, 0.16), 0.012, chrome, g0); rod(V(1.1, 1.3 + i * 0.75 - 0.08, 0), V(1.1, 1.3 + i * 0.75 - 0.08, 0.16), 0.012, chrome, g0); }
-      for (let i = 0; i < 3; i++) { const b = board(scene, i + 4); b.position.set(W - 0.5 - i * 0.55, 1.05, -D + 0.55); b.rotation.set(-0.12, 0.25, 0.05); }
-      obs.push({ b: [W - 2.0, W, -D, -D + 1.0] }); }
-
-    // 外の景色とサーフボードを外す（海の動きの計算は残っても見えない）
-    for (const o of scene.children.slice(n0)) scene.remove(o);
-    // ---- 光：奥から差し込む昼の光 ----
-    scene.add(new THREE.HemisphereLight(0xe4f1ff, 0xe8dcc4, 1.35));
-    const sun = new THREE.DirectionalLight(0xfff4e2, 1.5); sun.position.set(-25, 30, -40); sun.target.position.set(0, 0, 2); scene.add(sun, sun.target);
-    if (!mobile) { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 120 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4; sun.shadow.camera.updateProjectionMatrix(); }
-    const fill = new THREE.DirectionalLight(0xffffff, 0.45); fill.position.set(6, 6, 12); scene.add(fill);
-    scene.fog = new THREE.Fog(0xffffff, 60, 400);
     // ---- 商品を置く ----
     const hits: THREE.Object3D[] = [];
     const spots = new Map<string, { look: THREE.Vector3; pos: THREE.Vector3; room: number }>();
@@ -317,16 +230,6 @@ export default function Showroom3D({ rooms, props = [], apiRef, onState, onPick,
       return m;
     };
 
-    // ---- 陳列の部品（どれも壁や台の「手前の面」が local +z、横が local x） ----
-    const grp = (x: number, z: number, ry: number, y = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; scene.add(g); return g; };
-    // 壁から生えるような、白い曲線の棚（端は壁へ溶けるように細くなる）
-    const curvedShelf = (g0: THREE.Group, span: number, y: number, depth = 0.46, x0 = 0) => {
-      const sh = new THREE.Shape(), N = 24; sh.moveTo(x0 - span / 2, 0);
-      for (let i = 0; i <= N; i++) { const x = -span / 2 + (i / N) * span, q = (2 * x) / span; sh.lineTo(x0 + x, depth * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(q), 6)), 0.5)); }
-      sh.lineTo(x0 + span / 2, 0); sh.lineTo(x0 - span / 2, 0);
-      const sg = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.035, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.01, bevelSegments: 2, curveSegments: 4 }), white);
-      sg.rotation.x = Math.PI / 2; sg.position.set(0, y + 0.03, 0); sg.castShadow = !mobile; g0.add(sg);
-    };
     // たたんだ服の山（飾り。押せない）。服の絵の胸のあたりを上面に
     const foldStack = (parent: THREE.Object3D, p: SPiece, x: number, y: number, z: number, cnt: number) => {
       loadTex(p.tex).then((t) => {
@@ -337,205 +240,145 @@ export default function Showroom3D({ rooms, props = [], apiRef, onState, onPick,
         for (let i = 0; i < cnt; i++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.3), i === cnt - 1 ? [sm, sm, tm, sm, sm, sm] : sm); f.position.set(x, y + 0.025 + i * 0.051, z); parent.add(f); }
       });
     };
-    // 斜めの陳列台：クロームの A 字の脚に、手前へ傾けた石の板。上に小物を平らに置く
-    const tiltBoard = (x: number, z: number, ps: SPiece[], ri: number, Lb: number, ry = -Math.PI / 2) => {
-      const g0 = grp(x, z, ry), beta = 0.42, face = V(Math.sin(ry), 0, Math.cos(ry)), alongX = Math.abs(face.z) > 0.5;
-      for (const ex of [-Lb / 2 + 0.12, Lb / 2 - 0.12]) { rod(V(ex, 0, 0.42), V(ex, 0.9, -0.05), 0.016, chrome, g0); rod(V(ex, 0, -0.42), V(ex, 0.9, 0.05), 0.016, chrome, g0); rod(V(ex, 0.02, -0.45), V(ex, 0.02, 0.45), 0.014, chrome, g0); }
-      const bd = new THREE.Group(); bd.position.set(0, 0.88, 0); bd.rotation.x = beta; g0.add(bd);
-      const b = new THREE.Mesh(new THREE.BoxGeometry(Lb, 0.03, 0.8), topM); b.castShadow = !mobile; bd.add(b);
-      const lip = new THREE.Mesh(new THREE.BoxGeometry(Lb, 0.05, 0.015), chrome); lip.position.set(0, 0.03, 0.4); bd.add(lip);
-      const cols = Math.max(1, Math.ceil(ps.length / 2));
-      ps.forEach((p, k) => {
-        const c = k % cols, r = Math.floor(k / cols);
-        const h0 = new THREE.Group(); h0.position.set(cols === 1 ? 0 : -Lb / 2 + 0.25 + (c * (Lb - 0.5)) / (cols - 1), 0.02, r ? -0.17 : 0.2); bd.add(h0);
-        flatPiece(h0, p, 0.3, ri, face, 1.3, Math.PI / 2);
-      });
-      if (alongX) { softShadow(x, z, Lb + 0.4, 1.2, 0.35); obs.push({ b: [x - Lb / 2, x + Lb / 2, z - 0.45, z + 0.45] }); } else { softShadow(x, z, 1.2, Lb + 0.4, 0.35); obs.push({ b: [x - 0.45, x + 0.45, z - Lb / 2, z + Lb / 2] }); }
-    };
-    // 壁の長いレール（一列）
-    const railWall = (g0: THREE.Group, ps: SPiece[], span: number, ri: number, face: THREE.Vector3, h0: number, y = 2.25) => {
-      const n = ps.length; if (!n) return;
-      rod(V(-span / 2, y, 0.4), V(span / 2, y, 0.4), 0.016, chrome, g0);
-      for (const ex of [-span / 2, 0, span / 2]) rod(V(ex, y, 0.02), V(ex, y, 0.4), 0.012, chrome, g0);
-      ps.forEach((p, k) => {
-        const x = n === 1 ? 0 : -span / 2 + 0.6 + (k * (span - 1.2)) / (n - 1);
-        const a = new THREE.Group(); a.position.set(x, y, 0.4); g0.add(a); swayers.push({ o: a, ph: k * 1.3 });
-        garment(a, p, h0, ri, face, 2.4);
-      });
-    };
-    // 自立式のクロームのラック（パンツはクリップ式のハンガー）
-    const rackFree = (g0: THREE.Group, ps: SPiece[], L: number, ri: number, face: THREE.Vector3) => {
-      const n = ps.length; if (!n) return;
-      for (const ex of [-L / 2, L / 2]) { rod(V(ex, 0.05, 0), V(ex, 1.85, 0), 0.02, chrome, g0); rod(V(ex, 0.05, -0.3), V(ex, 0.05, 0.3), 0.02, chrome, g0); }
-      rod(V(-L / 2, 1.85, 0), V(L / 2, 1.85, 0), 0.016, chrome, g0);
-      const c = new THREE.Vector3(); g0.getWorldPosition(c); softShadow(c.x, c.z, Math.abs(face.x) > 0.5 ? 1.6 : L + 0.8, Math.abs(face.x) > 0.5 ? L + 0.8 : 1.6, 0.4);
-      ps.forEach((p, k) => {
-        const x = n === 1 ? 0 : -L / 2 + 0.45 + (k * (L - 0.9)) / (n - 1);
-        const a = new THREE.Group(); a.position.set(x, 1.83, 0.02); g0.add(a); swayers.push({ o: a, ph: k });
-        garment(a, p, 1.05, ri, face, 2.6, true, true);
-      });
-    };
-    const wpos = (o: THREE.Object3D) => { const v = new THREE.Vector3(); o.getWorldPosition(v); return v; };
 
-    // ---- 売り場 ----
-    const zoneOf: Zone[] = [];
-
+    // 押したときに近づく位置・マウスで持ち上げる対象
+    const lift = new Map<string, THREE.Object3D>();
+    const rockers: { o: THREE.Object3D; ph: number }[] = [];
+    const grp = (x: number, z: number, ry = 0, y = 0, p: THREE.Object3D = scene) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; p.add(g); return g; };
+    const FACE = V(0, 0, 1);
     const scanSlots: { g: THREE.Group; p: SPiece; ri: number }[] = [];
-    const placard = (x: number, z: number, ry: number, title: string, line: string) => {
-      const g = grp(x, z, ry); box(0.05, 0.95, 0.05, white, 0, 0.475, 0, g);
-      const t = canvasTex(512, 320, (c, w, h) => { c.fillStyle = '#fbfaf7'; c.fillRect(0, 0, w, h); c.fillStyle = '#141414'; c.font = `400 ${h * 0.17}px "Times New Roman", Georgia, serif`; c.fillText(title, w * 0.08, h * 0.36); c.fillStyle = '#5a564f'; c.font = `400 ${h * 0.085}px Arial, sans-serif`; c.fillText(line, w * 0.08, h * 0.58); c.fillStyle = '#8a857b'; c.fillText('Sample display — not for sale', w * 0.08, h * 0.82); });
-      const pl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.014), [white, white, white, white, new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 }), white]); pl.position.set(0, 0.98, 0); pl.rotation.x = -0.7; g.add(pl);
-      obs.push({ c: [x, z, 0.22] });
+    const spread = (n: number, span: number) => (n <= 1 ? [0] : Array.from({ length: n }, (_, k) => -span / 2 + (k * span) / (n - 1)));
+    // 区画の見出し：奥の壁の左上に、番号と名前（小さく、細く）
+    const bayTitle = (x: number, n: number, title: string) => {
+      const m = textPlate(3.2, 0.5, (g, W, H2) => {
+        g.fillStyle = '#9a9893'; g.font = `500 ${H2 * 0.2}px ${SANS}`; g.fillText(String(n).padStart(2, '0'), 0, H2 * 0.3);
+        g.fillStyle = '#141414'; g.font = `500 ${H2 * 0.34}px ${SANS}`; g.fillText(title.toUpperCase(), 0, H2 * 0.8);
+      });
+      m.position.set(x - BAY / 2 + 0.9 + 1.6, 3.85, BACK + 0.02); scene.add(m);
     };
+
     rooms.forEach((room, ri) => {
-      const ps = room.pieces, n = ps.length;
-      zoneOf[ri] = 'in';
+      const ps = room.pieces, n = ps.length, x0 = ri * BAY;
+      const B = grp(x0, 0); // 区画の原点（床の中央、奥の壁は z=BACK）
+      const wall = grp(0, BACK + 0.02, 0, 0, B); // 奥の壁の面
+      let stopLook = V(x0, 1.45, BACK + 1), stopPos = V(x0, 1.7, 3.4);
       switch (room.dp) {
-        case 'forms': { // 入口：下から光る白い台に、回転台とトルソー。正面のガラスの向こうに海
-          const PZ = 5.6;
-          { const pl = new THREE.Mesh(new RoundedBoxGeometry(6.4, 0.3, 2.6, 4, 0.12), white); pl.position.set(0, 0.17, PZ); pl.receiveShadow = !mobile; scene.add(pl);
-            const gw = new THREE.Mesh(new RoundedBoxGeometry(6.46, 0.06, 2.66, 4, 0.03), glow(0xfff6e6)); gw.position.set(0, 0.03, PZ); scene.add(gw); obs.push({ b: [-3.2, 3.2, PZ - 1.3, PZ + 1.3] }); }
-          const sp = mobile ? 1.5 : 2.2, xs = n === 1 ? [0] : ps.map((_, k) => -sp + (2 * sp * k) / Math.max(1, n - 1));
+        case 'forms': case 'scan': { // 回る台：高さの違う白い円柱の上で、ゆっくり回る
+          const isScan = room.dp === 'scan';
+          const xs = spread(n, Math.min(6.4, 2.6 * (n - 1))), hs = [0.26, 0.5, 0.34, 0.42];
           ps.forEach((p, k) => {
-            const x = xs[k], z = PZ - Math.abs(x) * 0.15;
-            const base = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, 0.14, 40), new THREE.MeshStandardMaterial({ color: 0xf6f7f9, roughness: 0.18 })); base.position.set(x, 0.39, z); scene.add(base);
-            const turn = new THREE.Group(); turn.position.set(x, 0.46, z); scene.add(turn); spinners.push(turn);
-            rod(V(0, 0, 0), V(0, 1.3, 0), 0.02, chrome, turn); rod(V(-0.18, 1.5, 0), V(0.18, 1.5, 0), 0.015, chrome, turn);
-            const g = garment(turn, p, 0.82, ri, V(0, 0, 1), 2.4, false); g.position.y = 1.52;
-            spots.get(p.id)!.look.set(x, 1.3, z); spots.get(p.id)!.pos.set(x, 1.6, z + 2.4);
+            const ph = hs[k % hs.length] + (n % 2 && k === (n - 1) / 2 ? 0.12 : 0), pz = -1.0 - (k % 2) * 0.35;
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, ph, 64), white); base.position.set(xs[k], ph / 2, pz); base.castShadow = base.receiveShadow = !mobile; B.add(base);
+            if (isScan) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.625, 0.012, 8, 96), glow(0xfff3dc)); ring.rotation.x = Math.PI / 2; ring.position.set(xs[k], 0.015, pz); B.add(ring); }
+            softShadow(x0 + xs[k], pz, 1.8, 1.8, 0.35);
+            const turn = grp(xs[k], pz, 0, ph, B); spinners.push(turn);
+            if (isScan) { const s = grp(0, 0, 0, 0, turn); scanSlots.push({ g: s, p, ri }); lift.set(p.id, s); }
+            else { rod(V(0, 0, 0), V(0, 1.5, 0), 0.012, chrome, turn); rod(V(-0.12, 1.5, 0), V(0.12, 1.5, 0), 0.01, chrome, turn); const a = grp(0, 0, 0, 1.52, turn); lift.set(p.id, garment(a, p, 0.82, ri, FACE, 2.6)); }
+            label(B, p, xs[k], ph * 0.55, pz + 0.63, 0);
+            obs.push({ b: [x0 + xs[k] - 0.62, x0 + xs[k] + 0.62, pz - 0.62, pz + 0.62] });
           });
-          stops[ri] = mobile ? { pos: V(0, 2.1, 8.4), look: V(0, 1.4, 1.0) } : { pos: V(0, 1.8, 8.3), look: V(0, 1.45, 2.0) };
+          stopLook = V(x0, 0.95, -1.2); stopPos = V(x0, 1.65, 4.6);
           break;
         }
-        case 'scan': { // 中央の島：スキャンした服を、彫り出した立体のまま光る丸い台に並べる
-          const CX = 0, CZ = 0.6, R = 1.5;
-          const isl = new THREE.Mesh(new THREE.CylinderGeometry(R, R + 0.04, 0.36, 64), white); isl.position.set(CX, 0.18, CZ); isl.receiveShadow = !mobile; scene.add(isl);
-          const ring = new THREE.Mesh(new THREE.TorusGeometry(R + 0.02, 0.025, 8, 96), glow(0xeaf4ff)); ring.rotation.x = Math.PI / 2; ring.position.set(CX, 0.03, CZ); scene.add(ring);
-          const top = new THREE.Mesh(new THREE.CircleGeometry(R - 0.12, 64), glow(0xf6faff)); top.rotation.x = -Math.PI / 2; top.position.set(CX, 0.362, CZ); scene.add(top);
-          obs.push({ c: [CX, CZ, R + 0.05] }); softShadow(CX, CZ, 4.2, 4.2, 0.35);
-          const turn = new THREE.Group(); turn.position.set(CX, 0.37, CZ); scene.add(turn); slowSpin.push(turn);
-          const m = Math.min(n, 4);
-          for (let k = 0; k < m; k++) {
-            const a = (k / Math.max(1, m)) * Math.PI * 2, r = m === 1 ? 0 : 0.78;
-            const g = new THREE.Group(); g.position.set(Math.sin(a) * r, 0, Math.cos(a) * r); turn.add(g);
-            scanSlots.push({ g, p: ps[k], ri });
-            const look = V(CX + Math.sin(a) * r, 0.9, CZ + Math.cos(a) * r);
-            spots.set(ps[k].id, { look, pos: V(CX, 1.5, CZ + 2.8), room: ri });
-          }
-          if (!m) { // まだスキャンがないときの案内（透明な板に文字）
-            const t = canvasTex(1024, 384, (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = 'rgba(20,20,20,.88)'; c.textAlign = 'center'; c.font = `400 ${h * 0.15}px "Times New Roman", Georgia, serif`; c.fillText('YOUR SCAN, IN 3D', w / 2, h * 0.36); c.font = `400 ${h * 0.085}px Arial, sans-serif`; c.fillText('Studio → Smart scan → “Display in the showroom”', w / 2, h * 0.58); c.fillText('スタジオでスキャンすると、ここに立体で並びます', w / 2, h * 0.76); });
-            const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.6), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide })); pl.position.set(0, 0.75, 0); turn.add(pl);
-            const ac = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.7, 0.02), glass); ac.position.set(0, 0.75, -0.02); turn.add(ac);
-          }
-          stops[ri] = mobile ? { pos: V(0, 2.3, 5.2), look: V(0, 0.8, 0.6) } : { pos: V(0, 2.0, 4.4), look: V(0, 0.85, 0.6) };
-          break;
-        }
-        case 'wall': { // 左の壁：長いクロームのレールに少しずつ重ねて掛け、上に白い曲線の棚を三段
-          const g0 = grp(-W, 0.7, Math.PI / 2), span = 7.0, two = n > 8, rails = two ? [2.8, 1.72] : [2.0], per = Math.ceil(n / rails.length);
-          rails.forEach((y, r) => {
-            const row = ps.slice(r * per, (r + 1) * per); if (!row.length) return;
-            rod(V(-span / 2, y, 0.4), V(span / 2, y, 0.4), 0.016, chrome, g0); for (const ex of [-span / 2, 0, span / 2]) rod(V(ex, y, 0.02), V(ex, y, 0.4), 0.012, chrome, g0);
-            const sp = row.length === 1 ? 0 : (span - 1.2) / (row.length - 1);
-            row.forEach((p, k) => { const a = new THREE.Group(); a.position.set(row.length === 1 ? 0 : -span / 2 + 0.6 + k * sp, y, 0.4); a.rotation.y = sp < 0.8 ? -0.42 : 0; g0.add(a); garment(a, p, 0.78, ri, V(1, 0, 0), 2.6); });
+        case 'wall': case 'back': { // 壁の面出し：2段。アーカイブの壁（back）は白い板の上に一着ずつ、記録番号のラベル
+          const archive = room.dp === 'back';
+          const per = Math.min(5, Math.ceil(n / 2)), rows = n > per ? 2 : 1;
+          ps.forEach((p, k) => {
+            const r = Math.floor(k / per), c = k % per, cnt = Math.min(per, n - r * per), xs = spread(cnt, Math.min(7.2, 1.75 * (cnt - 1)));
+            const y = rows === 1 ? 2.75 : r === 0 ? 3.45 : 2.0;
+            if (archive) { const pn = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.2, 0.03), white); pn.position.set(xs[c], y - 0.48, 0.015); pn.castShadow = !mobile; wall.add(pn); }
+            rod(V(xs[c], y, 0), V(xs[c], y, 0.26), 0.008, chrome, wall); rod(V(xs[c] - 0.16, y, 0.26), V(xs[c] + 0.16, y, 0.26), 0.008, chrome, wall);
+            const a = grp(xs[c], 0.26, 0, y, wall); swayers.push({ o: a, ph: k * 1.1 });
+            lift.set(p.id, garment(a, p, rows === 1 ? 0.95 : 0.78, ri, FACE, 2.4));
+            label(wall, p, xs[c] + (archive ? 0.42 : 0.0), y - (rows === 1 ? 1.12 : 0.96) - (archive ? -0.05 : 0), archive ? 0.035 : 0.01);
           });
-          const sy = two ? [3.5, 3.95, 4.4] : [2.85, 3.3, 3.75], sw = [0.94, 0.74, 0.56], sx = [0, -0.8, 0.9];
-          sy.forEach((y, t) => { const spn = span * sw[t]; curvedShelf(g0, spn, y, 0.46, sx[t]); const cnt = Math.max(1, Math.floor((spn - 1.4) / 0.6)); for (let i = 0; i < cnt; i++) { const p = ps[(i + t * 3) % n]; if (p) foldStack(g0, p, sx[t] - (cnt - 1) * 0.3 + i * 0.6, y + 0.05, 0.22, 2 + ((i + t) % 3)); } });
-          stops[ri] = mobile ? { pos: V(-4.2, 2.3, 0.7), look: V(-W, 2.4, 0.7) } : { pos: V(-4.6, 2.2, 0.7), look: V(-W, 2.5, 0.7) };
+          stopLook = V(x0, rows === 1 ? 2.1 : 2.35, BACK); stopPos = V(x0, rows === 1 ? 1.8 : 2.15, 4.4);
           break;
         }
-        case 'outer': { // 左の壁の手前：アウターを一列
-          railWall(grp(-W, 6.4, Math.PI / 2), ps, Math.min(4.4, Math.max(2.4, n * 0.6 + 0.8)), ri, V(1, 0, 0), 0.92, 2.3);
-          stops[ri] = mobile ? { pos: V(-5.4, 2.0, 6.4), look: V(-W, 1.8, 6.4) } : { pos: V(-6.6, 1.85, 6.4), look: V(-W, 1.8, 6.4) };
+        case 'outer': { // 長い壁のレール：間をあけて一列。手前に試着用の大きな鏡
+          const span = Math.min(8.4, 1.0 * Math.max(1, n - 1) + 1.2), y = 2.45;
+          rod(V(-span / 2, y, 0.42), V(span / 2, y, 0.42), 0.016, chrome, wall);
+          for (const ex of [-span / 2, span / 2]) rod(V(ex, y, 0), V(ex, y, 0.42), 0.012, chrome, wall);
+          const xs = spread(n, span - 1.0);
+          ps.forEach((p, k) => { const a = grp(xs[k], 0.42, 0, y, wall); swayers.push({ o: a, ph: k * 1.3 }); lift.set(p.id, garment(a, p, 1.05, ri, FACE, 2.6)); label(wall, p, xs[k], 0.5, 0.012); });
+          box(9.2, 0.02, 0.5, white, 0, 0.42, 0.25, wall); // 下の細い台（ラベルを置く）
+          stopLook = V(x0, 1.7, BACK); stopPos = V(x0, 1.75, 5.2);
           break;
         }
-        case 'rack': { // 中央左：両面のラック（前と後ろにパンツ）
-          const a = ps.slice(0, Math.ceil(n / 2)), b = ps.slice(a.length);
-          rackFree(grp(-5.6, 0.75, 0), a, 4.0, ri, V(0, 0, 1));
-          if (b.length) rackFree(grp(-5.6, 0.45, Math.PI), b, 4.0, ri, V(0, 0, -1));
-          obs.push({ b: [-7.7, -3.5, 0.0, 1.2] });
-          stops[ri] = mobile ? { pos: V(-3.4, 2.1, 4.6), look: V(-5.6, 1.1, 0.6) } : { pos: V(-3.6, 1.85, 3.9), look: V(-5.6, 1.15, 0.6) };
+        case 'rack': { // 自立のクロームのラック：パンツはクリップ式のハンガー
+          const L = Math.min(6.4, 0.6 * Math.max(1, n - 1) + 1.2), g0 = grp(0, -1.0, 0, 0, B);
+          for (const ex of [-L / 2, L / 2]) { rod(V(ex, 0.02, 0), V(ex, 1.85, 0), 0.02, chrome, g0); rod(V(ex, 0.02, -0.32), V(ex, 0.02, 0.32), 0.02, chrome, g0); }
+          rod(V(-L / 2, 1.85, 0), V(L / 2, 1.85, 0), 0.016, chrome, g0);
+          softShadow(x0, -1.0, L + 1, 1.6, 0.4);
+          const xs = spread(n, L - 0.9);
+          ps.forEach((p, k) => { const a = grp(xs[k], 0.02, 0, 1.83, g0); swayers.push({ o: a, ph: k }); lift.set(p.id, garment(a, p, 1.05, ri, FACE, 2.6, true, true)); });
+          ps.forEach((p, k) => label(B, p, xs[k], 0.06, -0.1, 0, Math.PI / 2 - 0.25));
+          obs.push({ b: [x0 - L / 2, x0 + L / 2, -1.35, -0.65] });
+          stopLook = V(x0, 1.0, -1.0); stopPos = V(x0, 1.6, 5.0);
           break;
         }
-        case 'table': { // 右奥のガラスぎわ：クロームの X 脚のテーブルを一列に、Tシャツを平置き
-          const nt = n > 8 ? 3 : n > 3 ? 2 : 1, per = Math.ceil(n / nt), zs = [-1.4, -4.2, -7.0];
-          for (let ti = 0; ti < nt; ti++) {
-            const row = ps.slice(ti * per, (ti + 1) * per); if (!row.length) continue;
-            const cols = Math.ceil(row.length / 2), L = Math.max(1.6, Math.min(2.4, cols * 0.5 + 0.5)), TX = 8.9, g0 = grp(TX, zs[ti], -Math.PI / 2);
-            box(L, 0.05, 1.2, topM, 0, 0.86, 0, g0);
-            for (const sx of [-1, 1]) { const ex = sx * (L / 2 - 0.2); rod(V(ex, 0, -0.55), V(ex, 0.84, 0.42), 0.02, chrome, g0); rod(V(ex, 0, 0.55), V(ex, 0.84, -0.42), 0.02, chrome, g0); rod(V(ex, 0.02, -0.57), V(ex, 0.02, 0.57), 0.018, chrome, g0); }
-            rod(V(-L / 2 + 0.2, 0.42, 0), V(L / 2 - 0.2, 0.42, 0), 0.016, chrome, g0);
-            softShadow(TX, zs[ti], 2.2, L + 0.8, 0.38); obs.push({ b: [TX - 0.6, TX + 0.6, zs[ti] - L / 2, zs[ti] + L / 2] });
-            row.forEach((p, k) => {
-              const col = k % cols, r = Math.floor(k / cols), x = cols === 1 ? 0 : -L / 2 + 0.38 + (col * (L - 0.76)) / (cols - 1), z = r ? 0.27 : -0.27;
-              const stk = new THREE.Group(); stk.position.set(x, 0.885, z); g0.add(stk);
-              loadTex(p.tex).then((t) => {
-                if (!t || !alive) return;
-                const tp = t.clone(); tp.repeat.set(0.42, 0.36); tp.offset.set(0.29, 0.38); tp.needsUpdate = true;
-                const sd = t.clone(); sd.repeat.set(0.02, 0.02); sd.offset.set(0.4, 0.14); sd.needsUpdate = true;
-                const sm = new THREE.MeshStandardMaterial({ map: sd, roughness: 0.95 }), tm = new THREE.MeshStandardMaterial({ map: tp, roughness: 0.9 });
-                for (let i = 0; i < 2; i++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.05, 0.42), i === 1 ? [sm, sm, tm, sm, sm, sm] : sm); f.position.set(0, 0.025 + i * 0.051, 0); f.castShadow = f.receiveShadow = !mobile; f.userData.id = p.id; stk.add(f); hits.push(f); }
-              });
-              const look = wpos(stk).setY(1.0);
-              spots.set(p.id, { look, pos: look.clone().add(V(-1.0, 0.95, 0)), room: ri });
-            });
-          }
-          stops[ri] = mobile ? { pos: V(5.0, 3.2, 1.8), look: V(8.9, 0.85, -4.2) } : { pos: V(5.4, 2.6, 1.2), look: V(8.9, 0.85, -4.2) };
-          break;
-        }
-        case 'back': { // 右の壁：下から光る一段高いステージに、ヴィンテージとツアーマーチ
-          const st = new THREE.Mesh(new RoundedBoxGeometry(1.5, STG, 7.4, 4, 0.12), white); st.position.set(W - 0.75, STG / 2, 4.3); st.receiveShadow = !mobile; scene.add(st);
-          const gw = new THREE.Mesh(new RoundedBoxGeometry(1.56, 0.05, 7.46, 4, 0.02), glow(0xfff6e6)); gw.position.set(W - 0.75, 0.025, 4.3); scene.add(gw);
-          obs.push({ b: [W - 1.55, W, 0.55, 8.05] });
-          railWall(grp(W, 4.3, -Math.PI / 2, STG), ps, Math.min(7.0, Math.max(3, n * 0.95 + 0.8)), ri, V(-1, 0, 0), 0.82);
-          stops[ri] = mobile ? { pos: V(5.4, 2.2, 4.3), look: V(W, 1.95, 4.3) } : { pos: V(6.4, 2.05, 4.3), look: V(W, 2.0, 4.3) };
-          break;
-        }
-        case 'case': { // 入口の壁の右：紺のパネルの前に角の丸いガラスケース、手前に斜めの陳列台
-          const inCase = ps.slice(0, Math.ceil(n / 2)), onBoard = ps.slice(inCase.length), nb = onBoard.length;
-          if (nb) { const h = Math.ceil(nb / 2); tiltBoard(4.9, 6.4, onBoard.slice(0, h), ri, 1.15, Math.PI); if (nb > h) tiltBoard(7.5, 6.4, onBoard.slice(h), ri, 1.15, Math.PI); }
-          const nc = inCase.length, per = Math.ceil(nc / 2), L = Math.max(1.9, per * 0.42 + 0.3), CXc = 6.2, CZc = 8.15, g0 = grp(CXc, CZc, Math.PI);
-          const b0 = new THREE.Mesh(new RoundedBoxGeometry(L, 0.86, 0.8, 4, 0.16), white); b0.position.set(0, 0.47, 0); g0.add(b0);
-          const gb = new THREE.Mesh(new RoundedBoxGeometry(L - 0.06, 0.05, 0.74, 3, 0.02), glow(0xfff6e6)); gb.position.set(0, 0.03, 0); g0.add(gb);
-          const gl = new THREE.Mesh(new RoundedBoxGeometry(L - 0.04, 0.75, 0.76, 5, 0.2), glass); gl.position.set(0, 1.28, 0); g0.add(gl);
-          box(L - 0.1, 0.012, 0.7, glass, 0, 1.18, 0, g0);
-          for (let i = 0; i < 6; i++) box(1.08, 2.9, 0.06, navyM, 3.1 + i * 1.12, 2.0, D - 0.06);
-          obs.push({ b: [CXc - L / 2, CXc + L / 2, CZc - 0.45, D] }); softShadow(CXc, CZc, L + 0.9, 1.8, 0.45);
-          inCase.forEach((p, k) => {
-            const tier = k < per ? 0 : 1, kk = tier ? k - per : k, cnt = tier ? nc - per : per;
-            const x = cnt === 1 ? 0 : -L / 2 + 0.25 + (kk * (L - 0.5)) / (cnt - 1);
-            const h0 = new THREE.Group(); h0.position.set(x, tier ? 1.19 : 0.905, 0); g0.add(h0);
-            flatPiece(h0, p, 0.28, ri, V(0, 0, -1), 1.2, 0.9);
+        case 'table': { // 平置き：長い白い台に、柄が見えるように二列で平らに。両端にたたんだ山
+          const cnt = Math.min(n, 8), cols = Math.ceil(cnt / (cnt > 4 ? 2 : 1)), L = Math.max(3.2, 0.92 * cols + 1.5), Dp = cnt > 4 ? 1.75 : 1.15;
+          const tb = new THREE.Mesh(new RoundedBoxGeometry(L, 0.78, Dp, 4, 0.03), white); tb.position.set(0, 0.39, -0.9); tb.castShadow = tb.receiveShadow = !mobile; B.add(tb);
+          softShadow(x0, -0.9, L + 0.8, Dp + 0.9, 0.4);
+          ps.slice(0, cnt).forEach((p, k) => {
+            const r = cnt > 4 ? Math.floor(k / cols) : 0, c = k % cols, xs = spread(Math.min(cols, cnt - r * cols), Math.max(0, 0.92 * (Math.min(cols, cnt - r * cols) - 1)));
+            const z = cnt > 4 ? (r === 0 ? -1.3 : -0.48) : -0.95;
+            const h0 = grp(xs[c], z, 0, 0.785, B); lift.set(p.id, flatPiece(h0, p, 0.74, ri, V(0, 1.1, 1).normalize(), 1.5, Math.PI / 2));
+            label(B, p, xs[c] + 0.3, 0.787, z + 0.36, 0, Math.PI / 2);
           });
-          stops[ri] = mobile ? { pos: V(6.2, 2.5, 1.8), look: V(6.2, 0.95, 7.6) } : { pos: V(6.2, 2.1, 2.6), look: V(6.2, 0.95, 7.6) };
+          if (ps[0]) foldStack(B, ps[0], -L / 2 + 0.28, 0.78, -0.9, 5); if (ps[1]) foldStack(B, ps[1], L / 2 - 0.28, 0.78, -0.9, 4);
+          obs.push({ b: [x0 - L / 2, x0 + L / 2, -0.9 - Dp / 2, -0.9 + Dp / 2] });
+          stopLook = V(x0, 0.7, -1.0); stopPos = V(x0, 2.55, 3.0);
           break;
         }
-        case 'caps': { // 入口の壁の左：光る箱の格子に、帽子をひとつずつ
-          const g0 = grp(-7.0, D, Math.PI), cols = 7, rows = Math.max(3, Math.ceil(n / cols)), S = 0.62, P = 0.72, gm = glow(0xfff3e2);
-          for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-            const x = (c - (cols - 1) / 2) * P, y = 3.2 - r * P;
-            const bk = new THREE.Mesh(new THREE.PlaneGeometry(S, S), gm); bk.position.set(x, y, 0.012); g0.add(bk);
-            box(S + 0.04, 0.03, 0.34, white, x, y - S / 2, 0.17, g0); box(S + 0.04, 0.03, 0.34, white, x, y + S / 2, 0.17, g0);
-            box(0.03, S, 0.34, white, x - S / 2, y, 0.17, g0); box(0.03, S, 0.34, white, x + S / 2, y, 0.17, g0);
-            const k = r * cols + c; if (k >= n) continue;
-            const holder = new THREE.Group(); holder.position.set(x, y - S / 2 + 0.02, 0.18); g0.add(holder);
-            flatPiece(holder, ps[k], 0.42, ri, V(0, 0, -1), 1.6, 0.15);
-          }
-          stops[ri] = mobile ? { pos: V(-7.0, 2.1, 3.4), look: V(-7.0, 2.2, D) } : { pos: V(-7.0, 1.95, 4.4), look: V(-7.0, 2.25, D) };
+        case 'case': { // ガラスの小箱：高さの違う白い台に、一点ずつ
+          const cnt = Math.min(n, 6), xs = spread(cnt, Math.min(7, 1.35 * (cnt - 1))), hs = [0.95, 1.1, 0.85, 1.02, 0.9, 1.08];
+          ps.slice(0, cnt).forEach((p, k) => {
+            const ph = hs[k], pz = -1.1 + (k % 2) * 0.45;
+            box(0.62, ph, 0.62, white, xs[k], ph / 2, pz, B);
+            const gc = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.56, 0.6), glass); gc.position.set(xs[k], ph + 0.28, pz); B.add(gc);
+            
+            const h0 = grp(xs[k], pz, 0, ph + 0.02, B); rockers.push({ o: h0, ph: k * 1.7 });
+            lift.set(p.id, flatPiece(h0, p, 0.44, ri, FACE, 1.4, 0));
+            label(B, p, xs[k], ph - 0.12, pz + 0.312, 0);
+            softShadow(x0 + xs[k], pz, 1.1, 1.1, 0.35); obs.push({ b: [x0 + xs[k] - 0.31, x0 + xs[k] + 0.31, pz - 0.31, pz + 0.31] });
+          });
+          // 残りは奥の壁の細い棚に
+          const rest = ps.slice(cnt, cnt + 6), xr = spread(rest.length, Math.min(7, 1.1 * (rest.length - 1)));
+          if (rest.length) box(Math.min(8, 1.1 * rest.length + 0.8), 0.03, 0.28, white, 0, 2.2, 0.14, wall);
+          rest.forEach((p, k) => { const h0 = grp(xr[k], 0.14, 0, 2.215, wall); lift.set(p.id, flatPiece(h0, p, 0.34, ri, FACE, 1.6, 0)); label(wall, p, xr[k], 2.08, 0.3); });
+          stopLook = V(x0, 1.05, -1.1); stopPos = V(x0, 1.75, 3.2);
           break;
         }
-        case 'art': { // 入口の上の壁に額装
-          const g0 = grp(0, D, Math.PI);
-          ps.slice(0, 3).forEach((p, k) => {
-            const x = (k - (Math.min(n, 3) - 1) / 2) * 1.2;
-            box(1.0, 1.0, 0.05, black, x, 4.0, 0.03, g0);
-            const pic = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.86), new THREE.MeshStandardMaterial({ roughness: 0.8 })); pic.position.set(x, 4.0, 0.062); pic.userData.id = p.id; g0.add(pic); hits.push(pic);
+        case 'caps': { // 帽子：奥の壁の灰色の板に、小さな白い棚の格子。一段ずつ少し前へ傾けて
+          { const pn = new THREE.Mesh(new THREE.BoxGeometry(6.6, 3.0, 0.04), new THREE.MeshStandardMaterial({ color: 0xe4e1dc, roughness: 0.9 })); pn.position.set(0, 1.0 + Math.max(0, Math.ceil(Math.min(n, 15) / Math.min(5, Math.max(3, Math.ceil(n / 3)))) - 1) * 0.41, 0.02); pn.receiveShadow = !mobile; wall.add(pn); }
+          const per = Math.min(5, Math.max(3, Math.ceil(n / 3))), rows = Math.ceil(Math.min(n, 15) / per);
+          ps.slice(0, 15).forEach((p, k) => {
+            const r = Math.floor(k / per), c = k % per, cnt = Math.min(per, n - r * per), xs = spread(cnt, Math.min(5.2, 1.15 * (cnt - 1)));
+            const y = 1.0 + (rows - 1 - r) * 0.82;
+            box(0.74, 0.025, 0.36, white, xs[c], y, 0.18, wall);
+            const h0 = grp(xs[c], 0.18, 0, y + 0.015, wall); lift.set(p.id, flatPiece(h0, p, 0.56, ri, FACE, 1.6, 0.12));
+            label(wall, p, xs[c], y - 0.1, 0.345);
+          });
+          stopLook = V(x0, 1.15 + (rows - 1) * 0.41, BACK); stopPos = V(x0, 1.25 + (rows - 1) * 0.41, 2.6);
+          break;
+        }
+        case 'art': { // 額装：白いマットに細い黒の額。上から光
+          const xs = spread(n, Math.min(7, 3 * (n - 1)));
+          ps.forEach((p, k) => {
+            const fw = 1.5, fh = 1.5, g0 = grp(xs[k], 0.03, 0, 2.15, wall);
+            box(fw + 0.08, fh + 0.08, 0.05, black, 0, 0, 0, g0); box(fw, fh, 0.052, white, 0, 0, 0.002, g0);
+            const pic = new THREE.Mesh(new THREE.PlaneGeometry(fw * 0.66, fh * 0.66), new THREE.MeshStandardMaterial({ roughness: 0.8 })); pic.position.set(0, 0, 0.03); pic.userData.id = p.id; g0.add(pic); hits.push(pic); lift.set(p.id, g0);
             loadTex(p.tex).then((t) => { if (t && alive) { (pic.material as THREE.MeshStandardMaterial).map = t; (pic.material as THREE.MeshStandardMaterial).needsUpdate = true; } });
-            const look = wpos(pic); spots.set(p.id, { look, pos: look.clone().add(V(0, -1.6, -3.2)), room: ri });
+            const look = new THREE.Vector3(); pic.getWorldPosition(look); spots.set(p.id, { look, pos: look.clone().add(V(0, -0.35, 3.2)), room: ri });
+            label(wall, p, xs[k] + fw / 2 + 0.25, 1.45, 0.01);
           });
-          stops[ri] = mobile ? { pos: V(0, 2.2, 3.4), look: V(0, 3.7, D) } : { pos: V(0, 2.3, 4.0), look: V(0, 3.6, D) };
+          stopLook = V(x0, 1.95, BACK); stopPos = V(x0, 1.75, 3.4);
           break;
         }
       }
+      stops[ri] = { pos: mobile ? stopPos.clone().setZ(Math.min(FRONT - 0.6, stopPos.z + 2.0)) : stopPos, look: stopLook };
     });
     // 管理画面で置いたオブジェクト（.glb）：売り場の陳列の中心から dx・dz ずらし、高さ h(m) にして床に立てる
     if (props.length) {
@@ -575,58 +418,41 @@ export default function Showroom3D({ rooms, props = [], apiRef, onState, onPick,
     // 立体化を順番に（画面を止めないよう、1着ずつ間をあけて）
     (async () => { await new Promise((r) => setTimeout(r, 400)); for (const job of queue) { if (!alive) return; await job(); await new Promise((r) => setTimeout(r, 30)); } })();
 
-    // ---- カメラ：売り場から売り場へ移動。ドラッグで見回し、ホイール／ピンチで寄る ----
+    // ---- カメラ：区画から区画へ横に移動。ドラッグで見回し、ホイール／ピンチで寄る ----
     let room = 0, focus: string | null = null;
-    const cur = { pos: stops[0]?.pos.clone() || V(0, 1.7, 8), look: stops[0]?.look.clone() || V(0, 1.4, 0) };
+    const cur = { pos: stops[0]?.pos.clone() || V(0, 1.7, 6), look: stops[0]?.look.clone() || V(0, 1.4, 0) };
     const goal = { pos: cur.pos.clone(), look: cur.look.clone() };
     let yaw = 0, pitch = 0, zoom = 1, moving = false, walking = false;
     const emit = (ready = true) => cb.current.onState({ room, focus, moving, ready, walking });
-    // 店の中とデッキのあいだは、奥のガラスの開口を通る
-    let via: { pos: THREE.Vector3; look: THREE.Vector3 }[] = [], zoneNow: Zone = zoneOf[0] || 'in';
-    const zoneAt = (p: THREE.Vector3): Zone => (p.z < -D ? 'deck' : 'in');
-    const route = (pos: THREE.Vector3, look: THREE.Vector3, to: Zone) => {
-      via = [];
-      if (zoneNow !== to) {
-        const s = zoneNow === 'in' ? 1 : -1, a = V(0, 1.7, -D + s * 1.2), b = V(0, 1.7, -D - s * 1.2), ahead = V(0, 1.6, -D - s * 6);
-        goal.pos.copy(a); goal.look.copy(ahead); via = [{ pos: b, look: ahead }, { pos: pos.clone(), look: look.clone() }];
-      } else { goal.pos.copy(pos); goal.look.copy(look); }
-      zoneNow = to;
-    };
     let stopWalkFn: () => void = () => undefined;
-    const goRoom = (i: number) => { if (!stops[i]) return; stopWalkFn(); room = i; focus = null; route(stops[i].pos, stops[i].look, zoneOf[i] || 'in'); yaw = pitch = 0; zoom = 1; moving = true; emit(); };
+    const goRoom = (i: number) => { if (!stops[i]) return; stopWalkFn(); room = i; focus = null; goal.pos.copy(stops[i].pos); goal.look.copy(stops[i].look); yaw = pitch = 0; zoom = 1; moving = true; emit(); };
     const doFocus = (id: string | null) => {
       if (!id) { focus = null; goRoom(room); return; }
       const s = spots.get(id); if (!s) return; stopWalkFn();
-      room = s.room; focus = id; route(s.pos, s.look, zoneOf[s.room] || 'in'); yaw = pitch = 0; zoom = 1; moving = true; emit();
+      room = s.room; focus = id; goal.pos.copy(s.pos); goal.look.copy(s.look); yaw = pitch = 0; zoom = 1; moving = true; emit();
     };
 
-    // ---- 歩く（ゲームのように自由に）：キーボード（WASD・矢印、Shift で走る）か、スマホは画面のスティック。ドラッグで見回す ----
-    // 壁・ガラス・台にはぶつかる。奥のガラスの開口からデッキへ出られる。右の壁のステージに乗ると目線が上がる
+    // ---- 歩く：キーボード（WASD・矢印、Shift で走る）か、スマホは画面のスティック ----
     const EYE = 1.65, R0 = 0.32;
-    const inR = (x: number, z: number, x0: number, x1: number, z0: number, z1: number) => x > x0 && x < x1 && z > z0 && z < z1;
-    let hd = 0, pt = 0, stageY = 0;
-    const me = V(0, 0, 7), keys = new Set<string>(), stick = { x: 0, y: 0 };
+    let hd = 0, pt = 0;
+    const me = V(0, 0, 5), keys = new Set<string>(), stick = { x: 0, y: 0 };
     const free = (x: number, z: number) => {
-      const ok = inR(x, z, -W + 0.75, W - 0.45, -D + 0.4, D - 0.6) || inR(x, z, -W + 0.3, W - 0.3, -D - DECK + 0.35, -D - 0.35) || inR(x, z, -1.7, 1.7, -D - 0.6, -D + 0.6);
-      if (!ok) return false;
-      for (const o of obs) {
-        if (o.c && Math.hypot(x - o.c[0], z - o.c[1]) < o.c[2] + R0) return false;
-        if (o.b && x > o.b[0] - R0 && x < o.b[1] + R0 && z > o.b[2] - R0 && z < o.b[3] + R0) return false;
-      }
+      if (x < X0 + 0.5 || x > X1 - 0.5 || z < BACK + 0.5 || z > FRONT - 0.5) return false;
+      for (const o of obs) if (x > o.b[0] - R0 && x < o.b[1] + R0 && z > o.b[2] - R0 && z < o.b[3] + R0) return false;
       return true;
     };
     const startWalk = () => {
       if (walking) return;
       const p = camera.position, d = camera.getWorldDirection(new THREE.Vector3());
       me.set(p.x, 0, p.z); hd = Math.atan2(-d.x, -d.z); pt = Math.max(-0.5, Math.min(0.5, Math.asin(Math.max(-1, Math.min(1, d.y)))));
-      if (!free(me.x, me.z)) { let done = false; for (let r = 0.3; r < 8 && !done; r += 0.3) for (let a = 0; a < 16 && !done; a++) { const x = me.x + Math.cos((a / 16) * Math.PI * 2) * r, z = me.z + Math.sin((a / 16) * Math.PI * 2) * r; if (free(x, z)) { me.x = x; me.z = z; done = true; } } }
-      walking = true; focus = null; via = []; moving = false; yaw = pitch = 0; zoom = 1; emit();
+      if (!free(me.x, me.z)) me.z = Math.min(FRONT - 0.8, Math.max(PART + 0.6, me.z));
+      walking = true; focus = null; moving = false; yaw = pitch = 0; zoom = 1; emit();
     };
     const stopWalk = () => {
       if (!walking) return; walking = false; keys.clear(); stick.x = stick.y = 0;
       const d = camera.getWorldDirection(new THREE.Vector3());
       cur.pos.copy(camera.position); cur.look.copy(camera.position).addScaledVector(d, 3); goal.pos.copy(cur.pos); goal.look.copy(cur.look);
-      zoneNow = zoneAt(cur.pos);
+      room = Math.max(0, Math.min(nb - 1, Math.round(me.x / BAY)));
     };
     stopWalkFn = stopWalk;
     const stepWalk = (dt: number) => {
@@ -639,42 +465,48 @@ export default function Showroom3D({ rooms, props = [], apiRef, onState, onPick,
       let mx = fx * f + rx * s, mz = fz * f + rz * s; const m = Math.hypot(mx, mz); if (m > 1) { mx /= m; mz /= m; }
       const nx = me.x + mx * sp * dt, nz = me.z + mz * sp * dt;
       if (free(nx, nz)) { me.x = nx; me.z = nz; } else if (free(nx, me.z)) me.x = nx; else if (free(me.x, nz)) me.z = nz;
+      const r2 = Math.max(0, Math.min(nb - 1, Math.round(me.x / BAY))); if (r2 !== room) { room = r2; emit(); }
     };
-    const camWalk = () => {
-      stageY += ((inR(me.x, me.z, W - 1.6, W, 0.5, 8.1) ? STG : 0) - stageY) * 0.2;
-      const y = stageY + EYE;
-      camera.position.set(me.x, y, me.z);
-      camera.lookAt(me.x - Math.sin(hd) * Math.cos(pt), y + Math.sin(pt), me.z - Math.cos(hd) * Math.cos(pt));
-    };
+    const camWalk = () => { camera.position.set(me.x, EYE, me.z); camera.lookAt(me.x - Math.sin(hd) * Math.cos(pt), EYE + Math.sin(pt), me.z - Math.cos(hd) * Math.cos(pt)); };
     apiRef.current = { goRoom, focus: doFocus, walk: (on: boolean) => { if (on) startWalk(); else { stopWalk(); goRoom(room); } }, stick: (x: number, y: number) => { stick.x = x; stick.y = y; if ((x || y) && !walking) startWalk(); } };
 
     const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
     let drag: { x: number; y: number; yaw: number; pitch: number; hd: number; pt: number; moved: boolean } | null = null;
     const pinch = new Map<number, { x: number; y: number }>(); let pd0 = 0, z0 = 1;
+    let hover: string | null = null;
     const dom = renderer.domElement;
     dom.style.touchAction = 'none';
+    const pickAt = (cx: number, cy: number) => {
+      const r = dom.getBoundingClientRect(); ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
+      const h = ray.intersectObjects(hits, false).find((x) => x.object.visible && x.object.userData.id && (x.object.parent?.visible ?? true));
+      return h ? (h.object.userData.id as string) : null;
+    };
     dom.addEventListener('pointerdown', (e) => { pinch.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pinch.size === 2) { const [a, b] = [...pinch.values()]; pd0 = Math.hypot(a.x - b.x, a.y - b.y); z0 = zoom; drag = null; return; } drag = { x: e.clientX, y: e.clientY, yaw, pitch, hd, pt, moved: false }; });
     dom.addEventListener('pointermove', (e) => {
       if (pinch.has(e.pointerId)) pinch.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pinch.size === 2) { const [a, b] = [...pinch.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); zoom = Math.max(0.45, Math.min(1.35, z0 * (pd0 / Math.max(1, d)))); return; }
       if (drag && walking) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 5) drag.moved = true; hd = drag.hd - dx * 0.005; pt = Math.max(-0.6, Math.min(0.6, drag.pt - dy * 0.004)); }
-      else if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 5) drag.moved = true; yaw = Math.max(-1.1, Math.min(1.1, drag.yaw - dx * 0.004)); pitch = Math.max(-0.45, Math.min(0.45, drag.pitch - dy * 0.003)); }
-      else if (e.pointerType === 'mouse') { const r = dom.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); dom.style.cursor = ray.intersectObjects(hits, false).length ? 'pointer' : 'grab'; }
+      else if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 5) drag.moved = true; yaw = Math.max(-0.9, Math.min(0.9, drag.yaw - dx * 0.004)); pitch = Math.max(-0.4, Math.min(0.4, drag.pitch - dy * 0.003)); }
+      else if (e.pointerType === 'mouse') {
+        const id = pickAt(e.clientX, e.clientY); dom.style.cursor = id ? 'pointer' : 'grab';
+        if (id !== hover) hover = id;
+        const r = dom.getBoundingClientRect(); cb.current.onHover?.(id, e.clientX - r.left, e.clientY - r.top);
+      }
     });
+    dom.addEventListener('pointerleave', () => { hover = null; cb.current.onHover?.(null, 0, 0); });
     const up = (e: PointerEvent) => {
       pinch.delete(e.pointerId);
       const d = drag; drag = null; if (!d || d.moved) return;
-      const r = dom.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
-      const h = ray.intersectObjects(hits, false).find((x) => x.object.visible && x.object.userData.id && (x.object.parent?.visible ?? true));
-      if (h) cb.current.onPick(h.object.userData.id);
+      const id = pickAt(e.clientX, e.clientY); if (id) { hover = null; cb.current.onHover?.(null, 0, 0); cb.current.onPick(id); }
     };
     dom.addEventListener('pointerup', up); dom.addEventListener('pointercancel', (e) => { pinch.delete(e.pointerId); drag = null; });
     dom.addEventListener('wheel', (e) => { e.preventDefault(); if (walking) return; zoom = Math.max(0.45, Math.min(1.35, zoom * (1 + e.deltaY * 0.001))); }, { passive: false });
     const MOVE = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'shift']);
-    const key = (e: KeyboardEvent) => {
+    const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
       const k = e.key.toLowerCase();
       if (k === 'escape' && walking) { stopWalk(); goRoom(room); return; }
+      if (k === 'escape' && focus) { doFocus(null); return; }
       if (walking && (MOVE.has(k) || k === 'arrowleft' || k === 'arrowright')) { keys.add(k); e.preventDefault(); return; }
       if (focus) return;
       if (MOVE.has(k) && k !== 'shift') { startWalk(); keys.add(k); e.preventDefault(); return; }
@@ -682,30 +514,37 @@ export default function Showroom3D({ rooms, props = [], apiRef, onState, onPick,
     };
     const keyUp = (e: KeyboardEvent) => { keys.delete(e.key.toLowerCase()); };
     const blur = () => keys.clear();
-    addEventListener('keydown', key); addEventListener('keyup', keyUp); addEventListener('blur', blur);
+    addEventListener('keydown', onKey); addEventListener('keyup', keyUp); addEventListener('blur', blur);
 
     const size = () => { const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
     size(); const ro = new ResizeObserver(size); ro.observe(el);
 
-    let raf = 0, prev = performance.now(), first = true; const t0 = prev;
+    let raf = 0, prev = performance.now(), first = true, shiftK = 0; const t0 = prev;
     const tmp = new THREE.Vector3(), dir = new THREE.Vector3();
     const loop = () => {
       raf = requestAnimationFrame(loop);
       const now = performance.now(), dt = Math.min(0.05, (now - prev) / 1000); prev = now; const t = (now - t0) / 1000;
-      const k = 1 - Math.pow(0.0025, dt);
+      const k = 1 - Math.pow(0.004, dt);
       if (walking) { stepWalk(dt); camWalk(); } else {
-      // 動きを減らす設定の端末では、移動せずに切り替える
-      if (reduce) { while (via.length) { const n = via.shift()!; goal.pos.copy(n.pos); goal.look.copy(n.look); } cur.pos.copy(goal.pos); cur.look.copy(goal.look); }
-      if (via.length && cur.pos.distanceTo(goal.pos) < 0.7) { const n = via.shift()!; goal.pos.copy(n.pos); goal.look.copy(n.look); }
-      cur.pos.lerp(goal.pos, k); cur.look.lerp(goal.look, k);
-      if (moving && !via.length && cur.pos.distanceTo(goal.pos) < 0.02) { moving = false; emit(); }
-      // 見回し：注視点を、立ち位置を中心に回す。寄る：注視点へ近づく
-      dir.copy(cur.look).sub(cur.pos); const dist = dir.length(); dir.normalize();
-      dir.applyAxisAngle(V(0, 1, 0), yaw); const side = V(0, 1, 0).cross(dir).normalize(); dir.applyAxisAngle(side, -pitch);
-      tmp.copy(cur.pos).addScaledVector(dir, dist * (1 - zoom));
-      camera.position.copy(tmp); camera.lookAt(tmp.clone().addScaledVector(dir, Math.max(0.5, dist * zoom)));
+        if (reduce) { cur.pos.copy(goal.pos); cur.look.copy(goal.look); }
+        cur.pos.lerp(goal.pos, k); cur.look.lerp(goal.look, k);
+        if (moving && cur.pos.distanceTo(goal.pos) < 0.06) { moving = false; emit(); }
+        dir.copy(cur.look).sub(cur.pos); const dist = dir.length(); dir.normalize();
+        dir.applyAxisAngle(V(0, 1, 0), yaw); const side = V(0, 1, 0).cross(dir).normalize(); dir.applyAxisAngle(side, -pitch);
+        tmp.copy(cur.pos).addScaledVector(dir, dist * (1 - zoom));
+        camera.position.copy(tmp); camera.lookAt(tmp.clone().addScaledVector(dir, Math.max(0.5, dist * zoom)));
       }
-      if (!reduce) { spinners.forEach((s, i) => { s.rotation.y = Math.sin(t * 0.35 + i * 1.3) * 0.9; }); swayers.forEach((s) => { s.o.rotation.z = Math.sin(t * 1.1 + s.ph) * 0.02; s.o.rotation.y = Math.sin(t * 0.6 + s.ph) * 0.08; }); slowSpin.forEach((s) => { s.rotation.y = t * 0.25; }); wheels.forEach((w) => { w.rotation.z = t * 0.05; }); seaT.offset.y = (t * 0.004) % 1; foams.forEach((f, i) => { f.position.z = (f.userData.z0 as number) + Math.sin(t * 0.5 + i) * 1.2; (f.material as THREE.MeshBasicMaterial).opacity = (i ? 0.45 : 0.85) * (0.75 + 0.25 * Math.sin(t * 0.5 + i)); }); }
+      // 詳細パネルが右に出ている間は、絵を左へずらして、商品がパネルの横に来るように
+      if (!mobile) { const want = focus ? 0.13 : 0; shiftK += (want - shiftK) * Math.min(1, dt * 5); const w = el.clientWidth, h = el.clientHeight; if (Math.abs(shiftK) > 0.001) camera.setViewOffset(w, h, w * shiftK, 0, w, h); else if (camera.view) camera.clearViewOffset(); }
+      // 影の光は、いま見ている区画の上へ
+      const lx = walking ? me.x : cur.look.x; key.position.set(lx + 2.5, 8, 5); key.target.position.set(lx, 0, -1.2);
+      if (!reduce) {
+        spinners.forEach((s, i) => { s.rotation.y = t * 0.32 + i * 1.7; });
+        rockers.forEach((s) => { s.o.rotation.y = Math.sin(t * 0.5 + s.ph) * 0.45; });
+        swayers.forEach((s) => { s.o.rotation.z = Math.sin(t * 1.1 + s.ph) * 0.015; s.o.rotation.y = Math.sin(t * 0.6 + s.ph) * 0.06; });
+      }
+      // マウスを重ねた商品を、少し前へ持ち上げる
+      lift.forEach((o, id) => { const on = id === hover || id === focus ? 1 : 0; const s = o.userData.lift ?? 0; const ns = s + (on - s) * Math.min(1, dt * 8); o.userData.lift = ns; o.scale.setScalar(1 + ns * 0.05); });
       if (cb.current.paused && !moving && !walking && !first) return;
       renderer.render(scene, camera);
       if (first) { first = false; emit(true); const gl = renderer.getContext(); const e = gl.getError(); if (e) report('gl error ' + e); if (!renderer.info.render.calls) report('nothing drawn'); }
@@ -713,7 +552,7 @@ export default function Showroom3D({ rooms, props = [], apiRef, onState, onPick,
     loop();
 
     return () => {
-      alive = false; cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('keydown', key); removeEventListener('keyup', keyUp); removeEventListener('blur', blur); apiRef.current = null;
+      alive = false; cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('keydown', onKey); removeEventListener('keyup', keyUp); removeEventListener('blur', blur); apiRef.current = null;
       scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const mm = m.material as THREE.Material | THREE.Material[]; (Array.isArray(mm) ? mm : [mm]).forEach((x) => { (x as THREE.MeshStandardMaterial).map?.dispose(); x.dispose(); }); } });
       pm.dispose(); renderer.dispose(); renderer.domElement.remove();
     };
@@ -721,4 +560,3 @@ export default function Showroom3D({ rooms, props = [], apiRef, onState, onPick,
 
   return <div ref={host} className="gr-3d" />;
 }
-

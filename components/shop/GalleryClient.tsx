@@ -1,20 +1,17 @@
 'use client';
-// ショールームの画面（3D の上に重ねる UI）：いま見ている売り場の名前・売り場の移動・押した作品の詳細パネル。
+// ショールームの画面（3D の上に重ねる UI）：売り場のタブ・売り場の名前・その売り場の商品の帯・マウスを重ねた商品の名前と価格・詳細パネル。
 import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import { normalize, type ShowroomCfg } from '@/lib/showroom';
 import { modelUrl } from '@/lib/supabase';
 import { ArHeader } from '../ArChrome';
 import dynamic from 'next/dynamic';
-import { useLang, LangToggle } from '../Lang';
-import { sfx } from '@/lib/sfx';
+import { useLang } from '../Lang';
 import BuyButton from '../BuyButton';
 import type { ShopItem } from './types';
 import { demoItems } from './demo';
 import { cutout, kindOf } from './pieceArt';
 import type { GalleryApi, GState } from './Gallery3D';
 import type { DP, SRoom } from './Showroom3D';
-import HangRail, { type RailItem } from './HangRail';
-import { withColors } from './withColors';
 import { AddToCart } from '../cart/Cart';
 import { lineOf } from '../cart/lineOf';
 import { isPhone } from '@/lib/device';
@@ -32,16 +29,16 @@ class Safe extends Component<{ children: React.ReactNode; fallback: React.ReactN
 type RoomDef = { key: string; dp: DP; max: number; exhibit?: boolean; en: string; ja: string; den: string; dja: string; pick: (i: ShopItem) => boolean };
 const isLine = (i: ShopItem) => !!i.line;
 const ROOMS: RoomDef[] = [
-  { key: 'forms', dp: 'forms', max: 3, en: 'At the door — on the forms', ja: '入口 — トルソー', den: 'Three pieces on forms over a glowing plinth, white walls all around.', dja: '下から光る白い台のトルソーに3点。正面のガラスの向こうは太平洋。', pick: (i) => isLine(i) && /hoodie|jacket|crew/i.test(i.title) },
-  { key: 'scan', dp: 'scan', max: 4, exhibit: true, en: 'Your scans — in 3D', ja: 'スキャン — 立体のまま', den: 'Pieces you scanned in the Studio, shown as the carved 3D model on the glowing island (kept on this device).', dja: 'スタジオでスキャンした服を、彫り出した立体のまま中央の光る台に（この端末に保存）。', pick: (i) => !!i.glbKey || String(i.id).startsWith('scan-') },
-  { key: 'wall', dp: 'wall', max: 40, en: 'Tops wall', ja: 'トップスの壁', den: 'Face-out on long chrome rails, slightly overlapped, with three curved white shelves of folded stock above.', dja: '長いクロームのレールに少しずつ重ねて掛け、その上に白い曲線の棚を三段。棚にはたたんだ服。', pick: (i) => i.line === 'tops' && !/Tee —/.test(i.title) },
-  { key: 'outer', dp: 'outer', max: 40, en: 'Outerwear', ja: 'アウター', den: 'Jackets and coats on one rail by the door.', dja: 'ジャケットとコートを、入口側のレールに一列。', pick: (i) => i.line === 'outer' },
-  { key: 'rack', dp: 'rack', max: 40, en: 'Pants rack', ja: 'パンツのラック', den: 'A double-sided chrome rack, pants on both faces.', dja: '両面のクロームのラック。前と後ろにパンツ。', pick: (i) => i.line === 'bottoms' },
-  { key: 'table', dp: 'table', max: 40, en: 'Tees by the glass', ja: 'Tシャツ — ガラスぎわ', den: 'Stone-top tables with chrome X legs, tees laid flat print side up.', dja: 'クロームのX脚に石の天板のテーブル。Tシャツは柄を上にして平置き。', pick: (i) => i.line === 'tops' && /Tee —/.test(i.title) },
-  { key: 'back', dp: 'back', max: 40, en: 'Vintage & tour', ja: 'ヴィンテージ・ツアー', den: 'One-of-one vintage and tour merch on a glowing stage along the right wall.', dja: '右の壁の下から光るステージに、一点もののヴィンテージとツアーマーチ。', pick: (i) => !isLine(i) && kindOf(i) === 'garment' },
-  { key: 'case', dp: 'case', max: 40, en: 'Small things', ja: '小物', den: 'A rounded glass case against navy panels, and two tilted display boards in front.', dja: '紺のパネルの前に角の丸いガラスケース。手前には斜めの陳列台を二台。', pick: (i) => i.line === 'acc' },
-  { key: 'caps', dp: 'caps', max: 40, en: 'Headwear', ja: '帽子', den: 'Caps and beanies, one to each glowing cube.', dja: 'キャップとニット帽を、光る箱の格子にひとつずつ。', pick: (i) => i.line === 'head' || (!isLine(i) && kindOf(i) === 'cap') },
-  { key: 'art', dp: 'art', max: 3, en: 'Art', ja: 'アート', den: 'Framed pieces above the door.', dja: '入口の上の壁に、額装の作品。', pick: (i) => !isLine(i) && kindOf(i) === 'art' },
+  { key: 'forms', dp: 'forms', max: 3, en: 'New in', ja: '新着', den: 'The newest pieces, turning slowly on white plinths.', dja: 'いちばん新しい作品を、白い台の上でゆっくり回して。', pick: (i) => isLine(i) && /hoodie|jacket|crew/i.test(i.title) },
+  { key: 'scan', dp: 'scan', max: 4, exhibit: true, en: '3D scans', ja: '3Dスキャン', den: 'Pieces you scanned in the Studio, shown as 3D models (kept on this device).', dja: 'スタジオでスキャンした作品を、立体のまま（この端末に保存）。', pick: (i) => !!i.glbKey || String(i.id).startsWith('scan-') },
+  { key: 'wall', dp: 'wall', max: 10, en: 'Tops', ja: 'トップス', den: 'Face-out on the wall, two rows, each with its number and price.', dja: '壁に二段で面出し。どれにも番号と価格。', pick: (i) => i.line === 'tops' && !/Tee —/.test(i.title) },
+  { key: 'outer', dp: 'outer', max: 8, en: 'Outerwear', ja: 'アウター', den: 'Jackets and coats on one long rail, spaced so each can be read.', dja: 'ジャケットとコートを、一着ずつ見えるように長いレールに。', pick: (i) => i.line === 'outer' },
+  { key: 'rack', dp: 'rack', max: 9, en: 'Pants', ja: 'パンツ', den: 'A free-standing chrome rack, pants on clip hangers.', dja: '自立のクロームのラックに、クリップのハンガーで。', pick: (i) => i.line === 'bottoms' },
+  { key: 'table', dp: 'table', max: 8, en: 'Tees', ja: 'Tシャツ', den: 'Laid flat on a long white table, prints up, two rows — folded stacks at each end.', dja: '長い白い台に、柄が見えるように平置き。両端にたたんだ山。', pick: (i) => i.line === 'tops' && /Tee —/.test(i.title) },
+  { key: 'back', dp: 'back', max: 8, en: 'Archive', ja: 'アーカイブ', den: 'One-of-one vintage and tour pieces on white panels, each with its record label.', dja: '一点もののヴィンテージとツアーを白い板に。記録のラベルつき。', pick: (i) => !isLine(i) && kindOf(i) === 'garment' },
+  { key: 'case', dp: 'case', max: 10, en: 'Objects', ja: '小物', den: 'Small things in glass boxes on plinths of different heights.', dja: '高さの違う台の上の、ガラスの小箱に一点ずつ。', pick: (i) => i.line === 'acc' },
+  { key: 'caps', dp: 'caps', max: 12, en: 'Headwear', ja: '帽子', den: 'Caps and beanies on small white shelves.', dja: 'キャップとニット帽を、小さな白い棚に。', pick: (i) => i.line === 'head' || (!isLine(i) && kindOf(i) === 'cap') },
+  { key: 'art', dp: 'art', max: 3, en: 'Art', ja: 'アート', den: 'Framed works, lit from above.', dja: '額装の作品を、上からの光で。', pick: (i) => !isLine(i) && kindOf(i) === 'art' },
 ];
 
 function Fallback() {
@@ -76,9 +73,9 @@ export default function GalleryClient({ initial, cfg }: { initial: ShopItem[]; c
       if (phone && list.length > 6) list.length = 6; // スマホは売り場ごとに6点まで（軽くするため）
       list.forEach((i) => used.add(i.id));
       return { ...r, z: r.key, list };
-    }).filter((r) => r.list.length || r.exhibit);
+    }).filter((r) => r.list.length); // 空の売り場（スキャンがまだない等）は出さない
   }, [items, phone, cfg]);
-  const rooms: SRoom[] = useMemo(() => groups.map((g) => ({ key: g.key, dp: g.dp, pieces: g.list.map((i) => ({ id: i.id, title: i.title, code: i.code, kind: kindOf(i), tex: i.img || (i.pid ? cutout(i.pid) : ''), back: i.back, heightM: i.heightM, glbKey: i.glbKey })) })), [groups]);
+  const rooms: SRoom[] = useMemo(() => groups.map((g) => ({ key: g.key, dp: g.dp, title: lang === 'ja' ? g.ja : g.en, pieces: g.list.map((i) => ({ id: i.id, title: i.title, code: i.code, price: i.price, kind: kindOf(i), tex: i.img || (i.pid ? cutout(i.pid) : ''), back: i.back, heightM: i.heightM, glbKey: i.glbKey })) })), [groups, lang]);
   const props3d = useMemo(() => normalize(cfg).props.filter((p) => p.on).map((p) => ({ ...p, url: modelUrl(p.path) })), [cfg]);
   const api = useRef<GalleryApi | null>(null);
   const [st, setSt] = useState<GState>({ room: 0, focus: null, moving: false, ready: false });
@@ -108,17 +105,21 @@ export default function GalleryClient({ initial, cfg }: { initial: ShopItem[]; c
   const cur = st.focus ? items.find((i) => i.id === st.focus) : null;
   const inRoom = cur ? groups[st.room]?.list || [] : [];
   const k = cur ? inRoom.findIndex((i) => i.id === cur.id) : -1;
-  // 服を押したら、ラックから外して手に取る：その売り場の服が一本のレールに並び、押した一着が真ん中に寄る
-  const isG = !!cur && kindOf(cur) === 'garment';
-  const railItems: RailItem[] = useMemo(() => { if (!isG) return []; const r = (i: ShopItem): RailItem => ({ ...i, src: i.img || (i.pid ? cutout(i.pid) : ''), kind: 'garment' as const }); return withColors(inRoom.filter((i) => kindOf(i) === 'garment').map(r), items.filter((i) => kindOf(i) === 'garment').map(r), cur?.id || null); }, [isG, inRoom, items, cur?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const go = (i: number) => { if (i < 0 || i >= groups.length) return; api.current?.goRoom(i); sfx('tick'); };
-  const step = (d: number) => { const n = inRoom[(k + d + inRoom.length) % inRoom.length]; if (n) { api.current?.focus(n.id); sfx('tick'); } };
+  const go = (i: number) => { if (i < 0 || i >= groups.length) return; api.current?.goRoom(i); };
+  const step = (d: number) => { const n = inRoom[(k + d + inRoom.length) % inRoom.length]; if (n) api.current?.focus(n.id); };
   const two = (n: number) => String(n).padStart(2, '0');
 
+  const [tip, setTip] = useState<{ id: string; x: number; y: number } | null>(null);
+  const tipItem = tip ? items.find((i) => i.id === tip.id) : null;
+  const pic = (i: ShopItem) => i.img || (i.pid ? cutout(i.pid) : '');
+  const here = g?.list || [];
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => { strip.current?.scrollTo({ left: 0, behavior: 'smooth' }); }, [label]);
+
   return (
-    <div className={`gr ${cur && !isG ? 'has-panel' : ''} ${isG ? 'taking' : ''} ${st.walking ? 'walking' : ''}`} translate="no">
+    <div className={`gr gr2 ${cur ? 'has-panel' : ''} ${st.walking ? 'walking' : ''}`} translate="no">
       <Safe fallback={<Fallback />}>
-        {phone !== null && <Showroom3D paused={isG} rooms={rooms} props={props3d} apiRef={api} onState={setSt} onPick={(id) => { api.current?.focus(id); sfx('open'); }} />}
+        {phone !== null && <Showroom3D rooms={rooms} props={props3d} apiRef={api} onState={setSt} onPick={(id) => { api.current?.focus(id); }} onHover={(id, x, y) => setTip(id ? { id, x, y } : null)} />}
       </Safe>
       {(st.lost || (slow && !st.ready)) && <Fallback />}
       {diag.length > 0 && <pre className="gr-diag">{diag.join('\n')}{'\n'}{typeof navigator !== 'undefined' ? navigator.userAgent : ''}</pre>}
@@ -126,70 +127,84 @@ export default function GalleryClient({ initial, cfg }: { initial: ShopItem[]; c
 
       <div className="gr-arhd"><ArHeader section={t('Showroom', 'ショールーム')} nav={[['/', 'Archive', 'アーカイブ'], ['/shop', 'Shop', 'ショップ'], ['/shop/rail', 'Rail', 'レール'], ['/shop/room', 'Showroom', 'ショールーム']]} /></div>
 
-      {g && (
-        <div className={`gr-room ${st.moving ? 'out' : ''} ${cur ? 'dim' : ''}`} key={label}>
-          <em>{t('Area', 'エリア')} {two(label + 1)} / {two(groups.length)}</em>
-          <b>{lang === 'ja' ? g.ja : g.en}</b>
+      {/* 区画の切り替え：文字だけのタブ */}
+      <nav className={`g2-tabs ${cur ? 'dim' : ''}`} aria-label={t('Areas', 'エリア')}>
+        {groups.map((r, i) => <button key={r.z} aria-current={i === st.room} onClick={() => go(i)}>{lang === 'ja' ? r.ja : r.en}<sup>{r.list.length}</sup></button>)}
+        {st.ready && !cur && <button className="g2-walk" aria-pressed={!!st.walking} onClick={() => api.current?.walk?.(!st.walking)}>{st.walking ? t('Back to the tour', 'ツアーに戻る') : t('Walk', '歩く')}</button>}
+      </nav>
+
+      {g && !cur && (
+        <div className="g2-intro" key={label}>
+          <span>{two(label + 1)} / {two(groups.length)}</span>
+          <h1>{lang === 'ja' ? g.ja : g.en}</h1>
           <p>{lang === 'ja' ? g.dja : g.den}</p>
-          <small>{t('‹ › to move between areas · drag to look around · pinch or scroll to get closer · tap a piece for details', '‹ › で売り場を移動 · ドラッグで見回す · ピンチ／スクロールで寄る · 商品を押すと詳細')}</small>
         </div>
       )}
 
-      {/* 歩く：ゲームのように自由に。パソコンはキー、スマホは左下のスティック */}
-      {st.ready && !cur && (
-        <button className={`gr-walk ${st.walking ? 'on' : ''}`} onClick={() => { api.current?.walk?.(!st.walking); sfx('tick'); }}>
-          {st.walking ? t('Back to the tour', 'ツアーに戻る') : t('Walk freely', '自由に歩く')}
-        </button>
+      {!cur && !st.walking && <button className="g2-arrow l" onClick={() => go(st.room - 1)} disabled={st.room === 0} aria-label={t('Previous area', '前の売り場')}>←</button>}
+      {!cur && !st.walking && <button className="g2-arrow r" onClick={() => go(st.room + 1)} disabled={st.room >= groups.length - 1} aria-label={t('Next area', '次の売り場')}>→</button>}
+
+      {/* いまの区画の商品：押すとその前まで近づく */}
+      {!cur && !st.walking && here.length > 0 && (
+        <div className="g2-strip" ref={strip} aria-label={t('Pieces in this area', 'この売り場の商品')}>
+          {here.map((i) => (
+            <button key={i.id} onClick={() => api.current?.focus(i.id)} onMouseEnter={() => setTip(null)}>
+              <span className="g2-th">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={pic(i)} alt="" loading="lazy" /></span>
+              <b>{i.title}</b>
+              <em>{i.price}</em>
+            </button>
+          ))}
+        </div>
       )}
-      {/* スキャンの台：スタジオでスキャンして、ここに立体のまま並べる */}
+
+      {/* マウスを重ねた商品の名前と価格 */}
+      {tipItem && tip && !cur && (
+        <div className="g2-tip" style={{ left: tip.x, top: tip.y }}>
+          <span>{tipItem.code}</span><b>{tipItem.title}</b><em>{tipItem.price}</em>
+        </div>
+      )}
+
       {st.walking && !cur && (
         <>
           <Stick onMove={(x, y) => api.current?.stick?.(x, y)} />
-          <p className="gr-hint">{phone ? t('Left stick to walk · drag to look · walk into the spiral stair to go up', '左のスティックで歩く · ドラッグで見回す · らせん階段に入ると中二階へ') : t('WASD / arrows to walk · Shift to run · drag to look · Esc to go back', 'WASD・矢印で歩く · Shift で走る · ドラッグで見回す · Esc で戻る')}</p>
+          <p className="gr-hint">{phone ? t('Left stick to walk · drag to look around', '左のスティックで歩く · ドラッグで見回す') : t('WASD / arrows to walk · Shift to run · drag to look · Esc to go back', 'WASD・矢印で歩く · Shift で走る · ドラッグで見回す · Esc で戻る')}</p>
         </>
       )}
 
-      <nav className={`gr-nav ${cur ? 'dim' : ''}`} aria-label={t('Areas', 'エリア')}>
-        <button onClick={() => go(st.room - 1)} disabled={st.room === 0} aria-label={t('Previous area', '前のエリアへ歩く')}>←</button>
-        <span>{groups.map((r, i) => <i key={r.z} className={i === st.room ? 'on' : ''} onClick={() => go(i)} title={lang === 'ja' ? r.ja : r.en} />)}</span>
-        <button onClick={() => go(st.room + 1)} disabled={st.room >= groups.length - 1} aria-label={t('Next area', '次のエリアへ歩く')}>→</button>
-      </nav>
-
-      {isG && cur && (
-        <div className="gr-take" role="dialog" aria-label={cur.title}>
-          <HangRail dark items={railItems} focusId={cur.id} onFocus={(id) => { api.current?.focus(id); sfx('tick'); }} />
-          <a className="gr-take-shop" href={`/shop#p=${encodeURIComponent(cur.id)}`}>{t('View in the shop →', 'ショップで見る →')}</a>
-        </div>
-      )}
-      <aside className={`gr-panel ${cur && !isG ? 'on' : ''}`} aria-hidden={!cur || isG}>
-        {cur && !isG && (
+      {/* 商品のパネル：写真・名前・価格・カート・記録 */}
+      <aside className={`g2-panel ${cur ? 'on' : ''}`} aria-hidden={!cur}>
+        {cur && (
           <div key={cur.id}>
-            <button className="gr-x" onClick={() => { api.current?.focus(null); sfx('tick'); }} aria-label={t('Close', '閉じる')}>×</button>
-            <em className="gr-code">{cur.code}{cur.buy === 'demo' ? ` · ${t('Sample', '見本')}` : ''}</em>
-            <h2>{cur.title}</h2>
-            <p className="gr-sub">{cur.sub}</p>
-            <strong className="gr-price">{cur.price}</strong>
-            <p className="gr-desc">{cur.desc}</p>
-            <dl className="ar-rec"><div><dt>Archive ID</dt><dd>{cur.code}</dd></div>{cur.facts.slice(0, 6).map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>
-            <div className="gr-buy">
-              {cur.buy === 'stripe' && <BuyButton itemId={cur.id} />}
-              {cur.buy !== 'sold' && <AddToCart line={lineOf({ ...cur, src: cur.img || (cur.pid ? cutout(cur.pid) : '') })} />}
-              {/* 色展開 */}
-              {cur.group && items.filter((x) => x.group === cur.group).length > 1 && (
-                <div className="gc-swatches" style={{ justifyContent: 'flex-start' }}>
-                  {items.filter((x) => x.group === cur.group).map((x) => <a key={x.id} href={`/shop#p=${encodeURIComponent(x.id)}`} aria-current={x.id === cur.id} title={x.color} style={{ background: x.hex }} />)}
-                  <small>{cur.color}</small>
-                </div>
-              )}
-              {cur.buy === 'sold' && <span className="gr-fine">{t('Sold', '売約済み')}</span>}
-              <a className="gr-btn" href={`/shop#p=${encodeURIComponent(cur.id)}`}>{t('View in the shop →', 'ショップで見る →')}</a>
-              {(cur.buy === 'demo' || cur.buy === 'local') && <p className="gr-fine">{t('Sample — not for sale. Sales open in 2027 (card / Apple Pay).', '見本のため購入はできません。販売は2027年から（カード／Apple Pay）。')}</p>}
+            <div className="g2-ptop">
+              <span>{inRoom.length > 1 ? `${two(k + 1)} / ${two(inRoom.length)}` : ''}</span>
+              <button onClick={() => api.current?.focus(null)} aria-label={t('Close', '閉じる')}>{t('Close', '閉じる')} ×</button>
             </div>
+            <div className="g2-pic">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={pic(cur)} alt={cur.title} /></div>
+            <p className="g2-code">{cur.code}{cur.buy === 'demo' ? ` · ${t('Sample', '見本')}` : ''}</p>
+            <h2>{cur.title}</h2>
+            <p className="g2-price">{cur.price}</p>
+            {cur.group && items.filter((x) => x.group === cur.group).length > 1 && (
+              <div className="g2-sw">
+                {items.filter((x) => x.group === cur.group).map((x) => <a key={x.id} href={`/shop#p=${encodeURIComponent(x.id)}`} aria-current={x.id === cur.id} title={x.color} style={{ background: x.hex }} />)}
+                <small>{cur.color}</small>
+              </div>
+            )}
+            <div className="g2-buy">
+              {cur.buy === 'stripe' && <BuyButton itemId={cur.id} />}
+              {cur.buy !== 'sold' && <AddToCart line={lineOf({ ...cur, src: pic(cur) })} />}
+              {cur.buy === 'sold' && <span className="g2-fine">{t('Sold', '売約済み')}</span>}
+              {(cur.buy === 'demo' || cur.buy === 'local') && <p className="g2-fine">{t('Sample — not for sale. Sales open in 2027 (card / Apple Pay).', '見本のため購入はできません。販売は2027年から（カード／Apple Pay）。')}</p>}
+            </div>
+            <p className="g2-desc">{cur.sub}{cur.desc ? ` — ${cur.desc}` : ''}</p>
+            <details className="g2-det" open>
+              <summary>{t('Details', '詳細')}</summary>
+              <dl>{[['Archive ID', cur.code] as [string, string], ...cur.facts.slice(0, 6)].map(([a2, b2]) => <div key={a2}><dt>{a2}</dt><dd>{b2}</dd></div>)}</dl>
+            </details>
+            <a className="g2-link" href={`/shop#p=${encodeURIComponent(cur.id)}`}>{t('View in the shop', 'ショップで見る')} →</a>
             {inRoom.length > 1 && (
-              <div className="gr-step">
-                <button onClick={() => step(-1)}>‹ {t('Prev', '前へ')}</button>
-                <span>{two(k + 1)} / {two(inRoom.length)}</span>
-                <button onClick={() => step(1)}>{t('Next', '次へ')} ›</button>
+              <div className="g2-step">
+                <button onClick={() => step(-1)}>← {t('Previous', '前へ')}</button>
+                <button onClick={() => step(1)}>{t('Next', '次へ')} →</button>
               </div>
             )}
           </div>

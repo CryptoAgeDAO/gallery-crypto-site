@@ -5,14 +5,14 @@ export type PropCfg = { id: string; path: string; name: string; room: string; dx
 export type ShowroomCfg = { rooms: RoomCfg[]; props: PropCfg[] };
 
 export const ROOM_KEYS: { key: string; en: string; ja: string }[] = [
-  { key: 'forms', en: 'At the door — on the forms', ja: '入口 — トルソー' },
-  { key: 'scan', en: 'Your scans — in 3D', ja: 'スキャン — 立体のまま' },
-  { key: 'wall', en: 'Tops wall', ja: 'トップスの壁' },
+  { key: 'forms', en: 'New in', ja: '新着' },
+  { key: 'scan', en: '3D scans', ja: '3Dスキャン' },
+  { key: 'wall', en: 'Tops', ja: 'トップス' },
   { key: 'outer', en: 'Outerwear', ja: 'アウター' },
-  { key: 'rack', en: 'Pants rack', ja: 'パンツのラック' },
-  { key: 'table', en: 'Tees by the glass', ja: 'Tシャツ — ガラスぎわ' },
-  { key: 'back', en: 'Vintage & tour', ja: 'ヴィンテージ・ツアー' },
-  { key: 'case', en: 'Small things', ja: '小物' },
+  { key: 'rack', en: 'Pants', ja: 'パンツ' },
+  { key: 'table', en: 'Tees', ja: 'Tシャツ' },
+  { key: 'back', en: 'Archive', ja: 'アーカイブ' },
+  { key: 'case', en: 'Objects', ja: '小物' },
   { key: 'caps', en: 'Headwear', ja: '帽子' },
   { key: 'art', en: 'Art', ja: 'アート' },
 ];
