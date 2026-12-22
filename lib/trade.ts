@@ -2,6 +2,7 @@ import 'server-only';
 import { q, one, tx, setting, type Db } from './db';
 import { appendEvent } from './ledger';
 import type { User } from './auth';
+import { notifyReviewed, notifySold, notifySubmitted } from './notify';
 
 const HOLD_MINUTES = 30;
 
@@ -64,6 +65,12 @@ export async function createOrder(listingId: string, buyer: User) {
 
 // Called by the payment webhook (or the demo checkout). Safe to call twice.
 export async function completeOrder(orderId: string, paymentRef: string) {
+  const r = await completeOrderTx(orderId, paymentRef);
+  if (!r.already) await notifySold(orderId);
+  return r;
+}
+
+async function completeOrderTx(orderId: string, paymentRef: string) {
   return tx(async (db) => {
     const o = (await db.q<any>('select * from orders where id = $1 for update', [orderId]))[0];
     if (!o) throw new Error('order not found');
@@ -143,36 +150,118 @@ export interface Submission {
   images: { mime: string; data: Uint8Array }[];
 }
 
-export async function submitPiece(dealer: User, s: Submission) {
+export async function submitPiece(dealer: User, s: Submission, asDraft = false) {
   if (!s.title.trim()) throw new Error('Add a title.');
   if (!s.images.length) throw new Error('Add at least one photo.');
-  if (s.asking_cents < 100) throw new Error('Add an asking price.');
-  return tx(async (db) => {
+  if (!asDraft && s.asking_cents < 100) throw new Error('Add an asking price.');
+  const id = await tx(async (db) => {
     const p = (
       await db.q<{ id: string }>(
         `insert into pieces(category, title, maker, era, year_from, year_to, description, condition, measurements, provenance,
-                            dealer_id, owner_id, asking_cents)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$12) returning id`,
+                            dealer_id, owner_id, asking_cents, status)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$12,$13) returning id`,
         [s.category, s.title.trim(), s.maker, s.era, s.year_from, s.year_to, s.description, s.condition, s.measurements,
-         s.provenance, dealer.id, s.asking_cents],
+         s.provenance, dealer.id, s.asking_cents, asDraft ? 'draft' : 'review'],
       )
     )[0];
     for (let i = 0; i < s.images.length; i++) {
       await db.q('insert into images(piece_id, pos, mime, data) values ($1,$2,$3,$4)', [p.id, i, s.images[i].mime, s.images[i].data]);
     }
-    await appendEvent(db, p.id, 'submitted', {
-      dealer: dealer.handle,
-      shop: dealer.shop,
-      title: s.title.trim(),
-      category: s.category,
-      photos: s.images.length,
-    }, dealer.id);
+    if (!asDraft) {
+      await appendEvent(db, p.id, 'submitted', {
+        dealer: dealer.handle,
+        shop: dealer.shop,
+        title: s.title.trim(),
+        category: s.category,
+        photos: s.images.length,
+      }, dealer.id);
+    }
     return p.id;
   });
+  if (!asDraft) await notifySubmitted(id);
+  return id;
+}
+
+// ---- Editing ---------------------------------------------------------------
+// Dealers edit their drafts and rejected pieces. The administrator can edit anything;
+// once a piece is approved every change is written into the record as before → after.
+
+export const EDITABLE = ['category', 'title', 'maker', 'era', 'year_from', 'year_to', 'description', 'condition', 'measurements', 'provenance'] as const;
+type Editable = (typeof EDITABLE)[number];
+
+export interface Edit {
+  fields: Partial<Record<Editable, string | number | null>>;
+  asking_cents?: number;
+  removeImages: string[];
+  coverImage?: string;
+  newImages: { mime: string; data: Uint8Array }[];
+  submit: boolean;
+}
+
+export async function editPiece(pieceId: string, user: User, e: Edit) {
+  const result = await tx(async (db) => {
+    const p = (await db.q<any>('select * from pieces where id = $1 for update', [pieceId]))[0];
+    if (!p) throw new Error('Piece not found.');
+    const isAdmin = user.role === 'admin';
+    if (!isAdmin && !(p.dealer_id === user.id && (p.status === 'draft' || p.status === 'rejected'))) {
+      throw new Error('This piece can no longer be edited. Ask GALLERY CRYPTO to change it.');
+    }
+    const changes: Record<string, { from: unknown; to: unknown }> = {};
+    for (const k of EDITABLE) {
+      if (!(k in e.fields)) continue;
+      const to = e.fields[k] ?? (k === 'year_from' || k === 'year_to' ? null : '');
+      const from = p[k] ?? (k === 'year_from' || k === 'year_to' ? null : '');
+      if (String(from ?? '') !== String(to ?? '')) changes[k] = { from, to };
+    }
+    if (changes.title && !String(changes.title.to).trim()) throw new Error('Add a title.');
+    if (changes.category && !['vintage', 'art', 'collab'].includes(String(changes.category.to))) delete changes.category;
+    for (const [k, v] of Object.entries(changes)) {
+      await db.q(`update pieces set ${k} = $2 where id = $1`, [pieceId, v.to]);
+    }
+    if (e.asking_cents != null && p.status !== 'approved' && e.asking_cents !== p.asking_cents) {
+      await db.q('update pieces set asking_cents = $2 where id = $1', [pieceId, e.asking_cents]);
+    }
+    const imgs = await db.q<{ id: string }>('select id::text from images where piece_id = $1 order by pos', [pieceId]);
+    const remove = e.removeImages.filter((id) => imgs.some((i) => i.id === id));
+    const keep = imgs.filter((i) => !remove.includes(i.id)).map((i) => i.id);
+    if (keep.length + e.newImages.length === 0) throw new Error('Keep at least one photo.');
+    if (keep.length + e.newImages.length > 12) throw new Error('Up to 12 photos.');
+    for (const id of remove) await db.q('delete from images where id = $1', [id]);
+    let pos = 0;
+    const order = e.coverImage && keep.includes(e.coverImage) ? [e.coverImage, ...keep.filter((x) => x !== e.coverImage)] : keep;
+    for (const id of order) await db.q('update images set pos = $2 where id = $1', [id, pos++]);
+    for (const img of e.newImages) await db.q('insert into images(piece_id, pos, mime, data) values ($1,$2,$3,$4)', [pieceId, pos++, img.mime, img.data]);
+    const coverChanged = order[0] !== imgs[0]?.id && keep.length > 0;
+    if (p.status === 'approved' && (Object.keys(changes).length || remove.length || e.newImages.length || coverChanged)) {
+      await appendEvent(db, pieceId, 'edited', {
+        by: isAdmin ? 'GALLERY CRYPTO' : user.handle,
+        changes: Object.keys(changes).length ? changes : undefined,
+        photos_added: e.newImages.length || undefined,
+        photos_removed: remove.length || undefined,
+        cover_changed: coverChanged || undefined,
+      }, user.id);
+    }
+    let submitted = false;
+    if (e.submit && (p.status === 'draft' || p.status === 'rejected')) {
+      const asking = e.asking_cents ?? p.asking_cents;
+      if (asking < 100) throw new Error('Add an asking price.');
+      await db.q("update pieces set status = 'review', review_note = '' where id = $1", [pieceId]);
+      const d = (await db.q<any>('select handle, shop from users where id = $1', [p.dealer_id]))[0];
+      const title = (changes.title?.to as string) ?? p.title;
+      await appendEvent(db, pieceId, 'submitted', {
+        dealer: d.handle, shop: d.shop, title, category: (changes.category?.to as string) ?? p.category,
+        photos: keep.length + e.newImages.length, resubmitted: p.status === 'rejected' || undefined,
+      }, user.id);
+      submitted = true;
+    }
+    return { submitted, status: submitted ? 'review' : p.status };
+  });
+  if (result.submitted) await notifySubmitted(pieceId);
+  return result;
 }
 
 export async function reviewPiece(pieceId: string, admin: User, approve: boolean, note: string) {
-  return tx(async (db) => {
+  await tx(async (db) => {
     const p = (await db.q<any>('select * from pieces where id = $1 for update', [pieceId]))[0];
     if (!p) throw new Error('Piece not found.');
     if (p.status !== 'review') throw new Error('Already reviewed.');
@@ -187,14 +276,26 @@ export async function reviewPiece(pieceId: string, admin: User, approve: boolean
       await appendEvent(db, pieceId, 'rejected', { note: note || undefined }, admin.id);
     }
   });
+  await notifyReviewed(pieceId);
 }
 
 export async function linkTag(pieceId: string, admin: User, uid: string) {
   const clean = uid.trim().toUpperCase().replace(/[^0-9A-F]/g, '');
   if (clean.length < 8) throw new Error('Enter the tag UID (hex).');
   return tx(async (db) => {
+    const p = (await db.q<any>('select id, tag_uid, status from pieces where id = $1 for update', [pieceId]))[0];
+    if (!p || p.status !== 'approved') throw new Error('Piece not found.');
+    const t = (await db.q<any>('select piece_id from tags where uid = $1 for update', [clean]))[0];
+    if (t?.piece_id && t.piece_id !== pieceId) throw new Error(`This tag is already linked to ${t.piece_id}.`);
+    if (p.tag_uid === clean) return;
+    // A replaced tag (damaged, worn out) stops pointing at the piece.
+    if (p.tag_uid) await db.q('update tags set piece_id = null where uid = $1', [p.tag_uid]);
+    await db.q(
+      'insert into tags(uid, piece_id) values ($1,$2) on conflict (uid) do update set piece_id = excluded.piece_id, linked_at = now()',
+      [clean, pieceId],
+    );
     await db.q('update pieces set tag_uid = $2 where id = $1', [pieceId, clean]);
-    await appendEvent(db, pieceId, 'tag_linked', { tag_uid: clean }, admin.id);
+    await appendEvent(db, pieceId, 'tag_linked', { tag_uid: clean, replaced: p.tag_uid || undefined }, admin.id);
   });
 }
 

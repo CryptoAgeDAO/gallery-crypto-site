@@ -133,6 +133,30 @@ create table if not exists settings (
   key text primary key,
   value jsonb not null
 );
+-- NFC tags (NTAG 424 DNA). last_counter rejects a copied tap URL being opened again.
+create table if not exists tags (
+  uid text primary key,
+  piece_id text unique references pieces(id),
+  last_counter int not null default -1,
+  taps int not null default 0,
+  last_tap_at timestamptz,
+  linked_at timestamptz not null default now()
+);
+
+-- Every email the site sends (or would send, when no mail service is set).
+create table if not exists outbox (
+  id bigserial primary key,
+  to_email text not null,
+  subject text not null,
+  body text not null,
+  status text not null default 'logged',
+  error text,
+  created_at timestamptz not null default now()
+);
+
+alter table pieces drop constraint if exists pieces_status_check;
+alter table pieces add constraint pieces_status_check check (status in ('draft','review','approved','rejected'));
+
 insert into settings(key, value) values
   ('primary_commission_pct', '20'),
   ('resale_fee_pct', '8'),

@@ -23,7 +23,7 @@ export default async function Dealer({ searchParams }: { searchParams: { ok?: st
     setting<string>('currency', 'usd'),
   ]);
   const sum = (kind: string, status?: string) => earnings.filter((e) => e.kind === kind && (!status || e.status === status)).reduce((s, e) => s + e.total, 0);
-  const badge = (s: string) => s === 'approved' ? <span className="badge live">Listed</span> : s === 'review' ? <span className="badge warn">In review</span> : <span className="badge bad">Not accepted</span>;
+  const badge = (s: string) => s === 'approved' ? <span className="badge live">Listed</span> : s === 'review' ? <span className="badge warn">In review</span> : s === 'draft' ? <span className="badge">Draft</span> : <span className="badge bad">Not accepted</span>;
   return (
     <section className="section">
       <div className="wrap stack" style={{ gap: 28 }}>
@@ -47,7 +47,7 @@ export default async function Dealer({ searchParams }: { searchParams: { ok?: st
               <tbody>
                 {pieces.map((p) => (
                   <tr key={p.id}>
-                    <td><Link href={`/p/${p.id}`}>{p.title}</Link><div className="faint small mono">{p.id}</div>{p.review_note && <div className="small muted">{p.review_note}</div>}</td>
+                    <td><Link href={p.status === 'draft' || p.status === 'rejected' ? `/edit/${p.id}` : `/p/${p.id}`}>{p.title}</Link><div className="faint small mono">{p.id}</div>{p.review_note && <div className="small muted">{p.review_note}</div>}{(p.status === 'draft' || p.status === 'rejected') && <Link href={`/edit/${p.id}`} className="small">{p.status === 'draft' ? 'Finish and send →' : 'Edit and send again →'}</Link>}</td>
                     <td>{badge(p.status)}</td>
                     <td className="r mono">{money(p.asking_cents, currency)}</td>
                     <td className="r mono">{p.trades}</td>

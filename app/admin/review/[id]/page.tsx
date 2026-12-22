@@ -25,6 +25,7 @@ export default async function Review({ params, searchParams }: { params: { id: s
           <span className="label">{CATEGORY_LABEL[p.category]} · {p.id} · from {p.dealer_shop}</span>
           <h1 className="h2">{p.title}</h1>
           <Notices err={searchParams.err} />
+          <a href={`/edit/${p.id}`} className="small muted">Correct the details before approving →</a>
           <dl className="dl">
             <dt>Asking</dt><dd className="mono">{money(p.asking_cents, currency)}</dd>
             <dt>Maker</dt><dd>{p.maker || '—'}</dd>

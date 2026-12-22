@@ -17,6 +17,7 @@ export type EventType =
   | 'unlisted'
   | 'sold'
   | 'tag_linked'
+  | 'edited'
   | 'note';
 
 export interface LedgerEvent {

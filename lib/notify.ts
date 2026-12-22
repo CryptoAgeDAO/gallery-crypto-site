@@ -1,0 +1,63 @@
+import 'server-only';
+import { one, setting } from './db';
+import { adminEmails, sendMail } from './mail';
+import { siteUrl } from './pay';
+import { money } from './format';
+
+// All notifications are best-effort: a mail problem never undoes a sale or a review.
+async function safe(fn: () => Promise<void>) {
+  try { await fn(); } catch (e) { console.error('notify failed', e); }
+}
+
+export const notifySubmitted = (pieceId: string) => safe(async () => {
+  const p = await one<any>('select p.id, p.title, u.shop from pieces p join users u on u.id = p.dealer_id where p.id = $1', [pieceId]);
+  if (!p) return;
+  await sendMail(await adminEmails(), `New piece to review: ${p.title}`, [
+    `${p.shop} sent ${p.title} (${p.id}) for review.`, '', `Review it: ${siteUrl()}/admin/review/${p.id}`,
+  ]);
+});
+
+export const notifyReviewed = (pieceId: string) => safe(async () => {
+  const p = await one<any>('select p.id, p.title, p.status, p.review_note, u.email from pieces p join users u on u.id = p.dealer_id where p.id = $1', [pieceId]);
+  if (!p) return;
+  const ok = p.status === 'approved';
+  await sendMail(p.email, ok ? `Accepted and on sale: ${p.title}` : `Not accepted: ${p.title}`, [
+    ok ? `${p.title} (${p.id}) was accepted and is now on sale.` : `${p.title} (${p.id}) was not accepted.`,
+    ...(p.review_note ? ['', `Note: ${p.review_note}`] : []),
+    '', `${siteUrl()}/${ok ? `p/${p.id}` : 'dealer'}`,
+  ]);
+});
+
+export const notifyInvite = (email: string, code: string) => safe(async () => {
+  await sendMail(email, 'Your invitation to GALLERY CRYPTO', [
+    'You are invited to register rare pieces with GALLERY CRYPTO.',
+    'Your shop name stays in the permanent record of every piece you register, and you earn a share each time it is resold.',
+    '', `Create your dealer account: ${siteUrl()}/invite/${code}`,
+  ]);
+});
+
+export const notifySold = (orderId: string) => safe(async () => {
+  const o = await one<any>(
+    `select o.*, p.title, p.dealer_id, b.email as buyer_email, s.email as seller_email, d.email as dealer_email
+       from orders o join pieces p on p.id = o.piece_id join users b on b.id = o.buyer_id
+       join users s on s.id = o.seller_id join users d on d.id = p.dealer_id where o.id = $1`,
+    [orderId],
+  );
+  if (!o) return;
+  const cur = await setting<string>('currency', 'usd');
+  const url = `${siteUrl()}/p/${o.piece_id}`;
+  await sendMail(o.buyer_email, `It’s yours: ${o.title}`, [
+    `You bought ${o.title} (${o.piece_id}) for ${money(o.price_cents, cur)}.`,
+    'The public record now names you as the owner.', '', url,
+  ]);
+  await sendMail(o.seller_email, `Sold: ${o.title}`, [
+    `${o.title} (${o.piece_id}) sold for ${money(o.price_cents, cur)}.`,
+    `You will receive ${money(o.seller_net_cents, cur)} after fees.`, '', url,
+  ]);
+  if (o.royalty_cents > 0 && o.dealer_id !== o.seller_id) {
+    await sendMail(o.dealer_email, `Resale share: ${o.title}`, [
+      `${o.title} (${o.piece_id}), which you found, was resold for ${money(o.price_cents, cur)}.`,
+      `Your share is ${money(o.royalty_cents, cur)}.`, '', url,
+    ]);
+  }
+});

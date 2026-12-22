@@ -157,6 +157,7 @@ export default async function PiecePage({ params, searchParams }: { params: { id
                 </div>
               ))}
             </div>
+            {user?.role === 'admin' && <a href={`/edit/${p.id}`} className="small muted">Edit this piece →</a>}
             {user?.role === 'admin' && (
               <form action={tagAction} className="row" style={{ marginTop: 8 }}>
                 <input type="hidden" name="id" value={p.id} />

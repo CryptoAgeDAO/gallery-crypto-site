@@ -4,14 +4,15 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { q, one } from '@/lib/db';
 import {
-  checkPassword, currentUser, endSession, hashPassword, newCode, newHandle, requireRole, requireUser, startSession,
+  checkPassword, currentUser, endSession, hashPassword, newCode, newHandle, readToken, requireRole, requireUser, startSession,
 } from '@/lib/auth';
 import {
-  cancelListing, completeOrder, createOrder, linkTag, listForResale, markPaid, reviewPiece, submitPiece,
+  cancelListing, completeOrder, createOrder, editPiece, linkTag, listForResale, markPaid, reviewPiece, submitPiece,
 } from '@/lib/trade';
 import { checkoutUrl, demoPayments } from '@/lib/pay';
 import { parseMoney } from '@/lib/format';
 import { seedDemo } from '@/lib/demo';
+import { notifyInvite } from '@/lib/notify';
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 function back(path: string, msg: string, key = 'err'): never {
@@ -80,36 +81,65 @@ export async function logout() {
 
 // ---- dealer ------------------------------------------------------------
 
-export async function submitPieceAction(f: FormData) {
-  const dealer = await requireRole(['dealer', 'admin'], '/dealer/new');
+async function readImages(f: FormData, back_to: string) {
   const files = f.getAll('photos').filter((x): x is File => x instanceof File && x.size > 0);
   const okTypes = ['image/jpeg', 'image/png', 'image/webp'];
-  if (files.some((x) => !okTypes.includes(x.type))) back('/dealer/new', 'Photos must be JPEG, PNG or WebP.');
-  if (files.length > 12) back('/dealer/new', 'Up to 12 photos.');
-  const images = await Promise.all(files.map(async (x) => ({ mime: x.type, data: new Uint8Array(await x.arrayBuffer()) })));
+  if (files.some((x) => !okTypes.includes(x.type))) back(back_to, 'Photos must be JPEG, PNG or WebP.');
+  if (files.length > 12) back(back_to, 'Up to 12 photos.');
+  return Promise.all(files.map(async (x) => ({ mime: x.type, data: new Uint8Array(await x.arrayBuffer()) })));
+}
+function readFields(f: FormData) {
   const yf = parseInt(str(f, 'year_from'));
   const yt = parseInt(str(f, 'year_to'));
+  return {
+    category: ['vintage', 'art', 'collab'].includes(str(f, 'category')) ? str(f, 'category') : 'vintage',
+    title: str(f, 'title'),
+    maker: str(f, 'maker'),
+    era: str(f, 'era'),
+    year_from: isFinite(yf) ? yf : null,
+    year_to: isFinite(yt) ? yt : null,
+    description: str(f, 'description'),
+    condition: str(f, 'condition'),
+    measurements: str(f, 'measurements'),
+    provenance: str(f, 'provenance'),
+  };
+}
+
+export async function submitPieceAction(f: FormData) {
+  const dealer = await requireRole(['dealer', 'admin'], '/dealer/new');
+  const images = await readImages(f, '/dealer/new');
+  const draft = str(f, 'intent') === 'draft';
   let id: string;
   try {
-    id = await submitPiece(dealer, {
-      category: ['vintage', 'art', 'collab'].includes(str(f, 'category')) ? str(f, 'category') : 'vintage',
-      title: str(f, 'title'),
-      maker: str(f, 'maker'),
-      era: str(f, 'era'),
-      year_from: isFinite(yf) ? yf : null,
-      year_to: isFinite(yt) ? yt : null,
-      description: str(f, 'description'),
-      condition: str(f, 'condition'),
-      measurements: str(f, 'measurements'),
-      provenance: str(f, 'provenance'),
-      asking_cents: parseMoney(f.get('asking')),
-      images,
-    });
+    id = await submitPiece(dealer, { ...readFields(f), asking_cents: parseMoney(f.get('asking')), images }, draft);
   } catch (e) {
     back('/dealer/new', (e as Error).message);
   }
   revalidatePath('/dealer');
-  redirect(`/dealer?ok=${encodeURIComponent(`${id} was sent for review.`)}`);
+  redirect(`/dealer?ok=${encodeURIComponent(draft ? `${id} saved as a draft.` : `${id} was sent for review.`)}`);
+}
+
+export async function editPieceAction(f: FormData) {
+  const id = str(f, 'id');
+  const user = await requireRole(['dealer', 'admin'], `/edit/${id}`);
+  const newImages = await readImages(f, `/edit/${id}`);
+  const intent = str(f, 'intent');
+  let res: { submitted: boolean; status: string };
+  try {
+    res = await editPiece(id, user, {
+      fields: readFields(f),
+      asking_cents: f.has('asking') ? parseMoney(f.get('asking')) : undefined,
+      removeImages: f.getAll('remove').map(String),
+      coverImage: str(f, 'cover') || undefined,
+      newImages,
+      submit: intent === 'submit',
+    });
+  } catch (e) {
+    back(`/edit/${id}`, (e as Error).message);
+  }
+  revalidatePath('/');
+  if (user.role === 'dealer') redirect(`/dealer?ok=${encodeURIComponent(res.submitted ? `${id} was sent for review.` : `${id} saved.`)}`);
+  redirect(res.status === 'approved' ? `/p/${id}?ok=Changes%20saved%20and%20recorded.` : `/admin/review/${id}`);
 }
 
 // ---- admin -------------------------------------------------------------
@@ -132,6 +162,7 @@ export async function inviteAction(f: FormData) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) back('/admin', 'Enter the dealer’s email.');
   const code = newCode();
   await q('insert into invites(code, email, role, created_by) values ($1,$2,$3,$4)', [code, email, 'dealer', admin.id]);
+  await notifyInvite(email, code);
   redirect(`/admin?invite=${code}`);
 }
 
@@ -160,6 +191,20 @@ export async function tagAction(f: FormData) {
     back(`/p/${id}`, (e as Error).message);
   }
   redirect(`/p/${id}?ok=Tag%20linked.`);
+}
+
+export async function linkTapAction(f: FormData) {
+  const admin = await requireRole(['admin'], '/admin');
+  const uid = str(f, 'uid');
+  const tok = readToken<{ uid: string }>(str(f, 's'), 15 * 60 * 1000);
+  if (!tok || tok.uid !== uid) back(`/tag/${uid}`, 'Tap the tag again, then link it within 15 minutes.');
+  const piece = str(f, 'piece');
+  try {
+    await linkTag(piece, admin, uid);
+  } catch (e) {
+    back(`/tag/${uid}?s=${str(f, 's')}`, (e as Error).message);
+  }
+  redirect(`/p/${piece}?ok=${encodeURIComponent(`Tag ${uid} linked.`)}`);
 }
 
 export async function seedAction() {

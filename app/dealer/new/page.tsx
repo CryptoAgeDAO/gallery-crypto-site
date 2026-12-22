@@ -1,7 +1,8 @@
 import Notices from '@/components/Notices';
+import PieceForm from '@/components/PieceForm';
 import { requireRole } from '@/lib/auth';
 import { setting } from '@/lib/db';
-import SubmitForm from './SubmitForm';
+import { submitPieceAction } from '@/app/actions';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Register a piece' };
@@ -15,15 +16,15 @@ export default async function NewPiece({ searchParams }: { searchParams: { err?:
   ]);
   return (
     <section className="section">
-      <div className="wrap stack" style={{ gap: 24, maxWidth: 720 }}>
+      <div className="wrap stack" style={{ gap: 20, maxWidth: 720 }}>
         <span className="label">Dealer</span>
         <h1 className="h2">Register a rare piece</h1>
-        <p className="muted">
-          GALLERY CRYPTO reviews every piece before it goes on sale. On the first sale you receive the asking price minus {commission}%.
-          Every later resale pays you {royalty}% of the price, for as long as the piece trades.
+        <p className="muted small">
+          Take the photos on the spot and save a draft; finish the details later. GALLERY CRYPTO reviews every piece before it goes on
+          sale. First sale: you receive the asking price minus {commission}%. Every resale after that pays you {royalty}%.
         </p>
         <Notices err={searchParams.err} />
-        <SubmitForm currency={currency} />
+        <PieceForm action={submitPieceAction} currency={currency} canSubmit />
       </div>
     </section>
   );

@@ -91,3 +91,23 @@ export function newHandle(): string {
 export function newCode(): string {
   return randomBytes(9).toString('base64url');
 }
+
+// Short signed tokens (e.g. "this NFC tap was verified at time T").
+export function signToken(payload: Record<string, string | number>): string {
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  return `${body}.${sign('tok:' + body)}`;
+}
+export function readToken<T = Record<string, unknown>>(token: string | undefined | null, maxAgeMs: number): T | null {
+  if (!token) return null;
+  const [body, mac] = token.split('.');
+  if (!body || !mac) return null;
+  const want = sign('tok:' + body);
+  if (mac.length !== want.length || !timingSafeEqual(Buffer.from(mac), Buffer.from(want))) return null;
+  try {
+    const p = JSON.parse(Buffer.from(body, 'base64url').toString()) as T & { t: number };
+    if (typeof p.t !== 'number' || Date.now() - p.t > maxAgeMs) return null;
+    return p;
+  } catch {
+    return null;
+  }
+}

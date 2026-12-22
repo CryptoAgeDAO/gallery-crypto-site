@@ -31,14 +31,15 @@ img { max-width: 100%; display: block; }
 /* header */
 .top { border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(10,10,11,.92); backdrop-filter: blur(8px); z-index: 20; }
 .top .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
-.brand { font: 600 13px/1 var(--sans); letter-spacing: .28em; }
+.brand { font: 600 13px/1 var(--sans); letter-spacing: .28em; white-space: nowrap; }
 .nav { display: flex; gap: 22px; font-size: 13.5px; color: var(--muted); flex: 1; }
 .nav a.on, .nav a:hover { color: var(--fg); }
 .who { display: flex; gap: 14px; align-items: center; font-size: 13px; color: var(--muted); }
 .who form { margin: 0; }
 @media (max-width: 720px) {
   .top .wrap { flex-wrap: wrap; height: auto; padding-block: 12px; row-gap: 10px; }
-  .brand { flex: 1; }
+  .brand { flex: 1; letter-spacing: .18em; font-size: 12px; }
+  .who { gap: 10px; }
   .nav { order: 3; flex-basis: 100%; gap: 18px; }
   .who .hide-s { display: none; }
   .scroll table.t td { white-space: nowrap; }
@@ -143,3 +144,22 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--f
 .foot { border-top: 1px solid var(--line); margin-top: 64px; padding: 32px 0 48px; color: var(--faint); font-size: 12.5px; }
 .foot p { max-width: 80ch; margin: 0 0 8px; }
 .empty { padding: 48px 0; color: var(--muted); }
+
+/* piece form (phone-first) */
+.piece-form { max-width: 720px; }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.ph { position: relative; aspect-ratio: 4/5; border: 1px solid var(--line-2); border-radius: var(--r); overflow: hidden; background: var(--panel); }
+.ph img { width: 100%; height: 100%; object-fit: cover; }
+.ph.cover { outline: 2px solid var(--fg); outline-offset: -2px; }
+.ph.cover::after { content: 'Cover'; position: absolute; top: 6px; left: 6px; font: 600 10px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; background: var(--fg); color: #0a0a0b; padding: 4px 6px; border-radius: 3px; }
+.ph-actions { position: absolute; inset: auto 0 0 0; display: flex; gap: 1px; background: rgba(10,10,11,.85); }
+.ph-actions button { flex: 1; font: 500 11.5px/1 var(--sans); color: var(--fg); background: none; border: 0; padding: 9px 4px; cursor: pointer; }
+.ph.add { display: grid; place-items: center; align-content: center; gap: 4px; color: var(--muted); cursor: pointer; border-style: dashed; font: inherit; }
+.ph.add span { font-size: 28px; line-height: 1; }
+.ph.add small { font-size: 11.5px; text-align: center; padding: 0 6px; }
+.form-bar { display: flex; gap: 10px; justify-content: flex-end; }
+@media (max-width: 600px) {
+  .form-bar { position: sticky; bottom: 0; margin: 0 -20px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); background: rgba(10,10,11,.95); border-top: 1px solid var(--line); }
+  .form-bar .btn { flex: 1; }
+  input, select, textarea { font-size: 16px; } /* stops iOS zooming into fields */
+}

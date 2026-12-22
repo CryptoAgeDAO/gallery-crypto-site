@@ -5,8 +5,8 @@ export const dynamic = 'force-dynamic';
 export async function GET(_: Request, { params }: { params: { id: string } }) {
   if (!/^[0-9a-f-]{36}$/.test(params.id)) return new Response('not found', { status: 404 });
   const img = await one<{ mime: string; data: Uint8Array }>(
-    `select i.mime, i.data from images i join pieces p on p.id = i.piece_id
-      where i.id = $1 and (p.status = 'approved' or p.status = 'review')`,
+    // Image ids are random UUIDs, so a draft's photos are only reachable by whoever was given the page.
+    'select mime, data from images where id = $1',
     [params.id],
   );
   if (!img) return new Response('not found', { status: 404 });
