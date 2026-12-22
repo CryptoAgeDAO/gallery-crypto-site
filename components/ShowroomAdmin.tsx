@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { tt } from '@/components/Lang';
-import { ROOM_KEYS, normalize, type PropCfg, type ShowroomCfg } from '@/lib/showroom';
+import { ROOM_KEYS, STYLES, normalize, type PropCfg, type ShowroomCfg, type Style } from '@/lib/showroom';
 
 async function ensureTable() {
   const db = supabase()!;
@@ -70,7 +70,7 @@ export default function ShowroomAdmin() {
       <p>{tt('Turn areas on or off, change their order, names and how many pieces they show, and place your own 3D objects (.glb). Nothing here needs a code change.', '売り場のオン・オフ、順番、名前、並べる点数を変えられます。自分の3Dオブジェクト（.glb）も置けます。コードの変更は要りません。')}</p>
 
       <table className="sra-t">
-        <thead><tr><th>{tt('Order', '順番')}</th><th>{tt('Show', '表示')}</th><th>{tt('Area', '売り場')}</th><th>{tt('Name (EN / JA)', '名前（英語／日本語）')}</th><th>{tt('Max pieces', '最大点数')}</th></tr></thead>
+        <thead><tr><th>{tt('Order', '順番')}</th><th>{tt('Show', '表示')}</th><th>{tt('Area', '売り場')}</th><th>{tt('Name (EN / JA)', '名前（英語／日本語）')}</th><th>{tt('Display style', 'しつらえ')}</th><th>{tt('Max pieces', '最大点数')}</th></tr></thead>
         <tbody>
           {cfg.rooms.map((r, i) => (
             <tr key={r.key} className={r.on ? '' : 'off'}>
@@ -78,6 +78,7 @@ export default function ShowroomAdmin() {
               <td><input type="checkbox" checked={r.on} onChange={(e) => setRoom(i, { on: e.target.checked })} aria-label={tt('Show', '表示')} /></td>
               <td><code>{r.key}</code><br /><small>{name(r.key)}</small></td>
               <td><input placeholder={ROOM_KEYS.find((x) => x.key === r.key)?.en} value={r.en || ''} onChange={(e) => setRoom(i, { en: e.target.value })} /><input placeholder={ROOM_KEYS.find((x) => x.key === r.key)?.ja} value={r.ja || ''} onChange={(e) => setRoom(i, { ja: e.target.value })} /></td>
+              <td><select value={r.style || 'gallery'} onChange={(e) => setRoom(i, { style: e.target.value as Style })}>{STYLES.map((x) => <option key={x.key} value={x.key}>{tt(x.en, x.ja)}</option>)}</select></td>
               <td><input type="number" min={0} max={40} placeholder="—" value={r.max ?? ''} onChange={(e) => setRoom(i, { max: e.target.value === '' ? undefined : Math.max(0, Math.min(40, num(e.target.value))) })} style={{ width: 70 }} /></td>
             </tr>
           ))}

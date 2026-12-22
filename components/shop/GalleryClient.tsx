@@ -11,7 +11,7 @@ import type { ShopItem } from './types';
 import { demoItems } from './demo';
 import { cutout, kindOf } from './pieceArt';
 import type { GalleryApi, GState } from './Gallery3D';
-import type { DP, SRoom } from './Showroom3D';
+import type { DP, SRoom, Style } from './Showroom3D';
 import { AddToCart } from '../cart/Cart';
 import { lineOf } from '../cart/lineOf';
 import { isPhone } from '@/lib/device';
@@ -26,7 +26,7 @@ class Safe extends Component<{ children: React.ReactNode; fallback: React.ReactN
 }
 
 // 売り場（陳列の仕方ごと）。商品の種類で振り分ける
-type RoomDef = { key: string; dp: DP; max: number; exhibit?: boolean; en: string; ja: string; den: string; dja: string; pick: (i: ShopItem) => boolean };
+type RoomDef = { key: string; dp: DP; max: number; exhibit?: boolean; en: string; ja: string; den: string; dja: string; pick: (i: ShopItem) => boolean; style?: Style };
 const isLine = (i: ShopItem) => !!i.line;
 const ROOMS: RoomDef[] = [
   { key: 'forms', dp: 'forms', max: 3, en: 'New in', ja: '新着', den: 'The newest pieces, turning slowly on white plinths.', dja: 'いちばん新しい作品を、白い台の上でゆっくり回して。', pick: (i) => isLine(i) && /hoodie|jacket|crew/i.test(i.title) },
@@ -65,7 +65,7 @@ export default function GalleryClient({ initial, cfg }: { initial: ShopItem[]; c
     const used = new Set<string>();
     // 管理画面の配置：順番・オン／オフ・名前・点数
     const C = normalize(cfg);
-    const defs = C.rooms.filter((c) => c.on).map((c) => { const r = ROOMS.find((x) => x.key === c.key); return r ? { ...r, en: c.en || r.en, ja: c.ja || r.ja, den: c.den || r.den, dja: c.dja || r.dja, max: c.max ?? r.max } : null; }).filter(Boolean) as RoomDef[];
+    const defs = C.rooms.filter((c) => c.on).map((c) => { const r = ROOMS.find((x) => x.key === c.key); return r ? { ...r, style: c.style, en: c.en || r.en, ja: c.ja || r.ja, den: c.den || r.den, dja: c.dja || r.dja, max: c.max ?? r.max } : null; }).filter(Boolean) as RoomDef[];
     return defs.map((r) => {
       const cand = items.filter((i) => !used.has(i.id) && r.pick(i) && (i.img || i.pid));
       const seen = new Map<string, number>(), list: ShopItem[] = [];
@@ -75,7 +75,7 @@ export default function GalleryClient({ initial, cfg }: { initial: ShopItem[]; c
       return { ...r, z: r.key, list };
     }).filter((r) => r.list.length); // 空の売り場（スキャンがまだない等）は出さない
   }, [items, phone, cfg]);
-  const rooms: SRoom[] = useMemo(() => groups.map((g) => ({ key: g.key, dp: g.dp, title: lang === 'ja' ? g.ja : g.en, pieces: g.list.map((i) => ({ id: i.id, title: i.title, code: i.code, price: i.price, glbUrl: i.glbUrl, kind: kindOf(i), tex: i.img || (i.pid ? cutout(i.pid) : ''), back: i.back, heightM: i.heightM, glbKey: i.glbKey })) })), [groups, lang]);
+  const rooms: SRoom[] = useMemo(() => groups.map((g) => ({ key: g.key, dp: g.dp, style: g.style, title: lang === 'ja' ? g.ja : g.en, pieces: g.list.map((i) => ({ id: i.id, title: i.title, code: i.code, price: i.price, glbUrl: i.glbUrl, kind: kindOf(i), tex: i.img || (i.pid ? cutout(i.pid) : ''), back: i.back, heightM: i.heightM, glbKey: i.glbKey })) })), [groups, lang]);
   const props3d = useMemo(() => normalize(cfg).props.filter((p) => p.on).map((p) => ({ ...p, url: modelUrl(p.path) })), [cfg]);
   const api = useRef<GalleryApi | null>(null);
   const [st, setSt] = useState<GState>({ room: 0, focus: null, moving: false, ready: false });
@@ -108,6 +108,19 @@ export default function GalleryClient({ initial, cfg }: { initial: ShopItem[]; c
   const go = (i: number) => { if (i < 0 || i >= groups.length) return; api.current?.goRoom(i); };
   const step = (d: number) => { const n = inRoom[(k + d + inRoom.length) % inRoom.length]; if (n) api.current?.focus(n.id); };
   const two = (n: number) => String(n).padStart(2, '0');
+  // 売り場の説明は、しつらえに合わせて
+  const DESC: Record<string, [string, string]> = {
+    'industrial:forms': ['The newest pieces on a group of faceless mannequins, standing on a concrete block.', 'いちばん新しい作品を、コンクリートの台に立つ顔のないマネキンの群れに。'],
+    'atelier:forms': ['The newest pieces on tailor’s dress forms, over plinths draped in white cloth.', 'いちばん新しい作品を、白い布をかけた台の上の仕立て用トルソーに。'],
+    'industrial:wall': ['Two tiers of scaffold pipe hung from the ceiling, against raw concrete.', '天井から吊った足場パイプの二段のレール。打ちっぱなしのコンクリートの前に。'],
+    'industrial:outer': ['Two looks on mannequins, the rest on a scaffold rail hung from the ceiling.', '二体のマネキンに着せ、残りは天井から吊った足場パイプのレールに。'],
+    'industrial:rack': ['A free-standing rack built from scaffold pipe and clamps.', '足場のパイプと継ぎ手で組んだ自立のラック。'],
+    'atelier:table': ['Laid flat on a long table under white cloth, with old chairs painted white.', '白い布をかけた長い台に平置き。白く塗った古い椅子。'],
+    'atelier:back': ['On a painted wall, each piece framed with masking tape and its record label.', '塗り壁に、マスキングテープの枠で一着ずつ。記録のラベルつき。'],
+    'atelier:case': ['Small things in glass boxes on plinths draped in white cloth.', '白い布をかけた台の上の、ガラスの箱に一点ずつ。'],
+    'industrial:caps': ['Caps and beanies on the shelves of open metal lockers.', '扉をあけた金属のロッカーの棚に、キャップとニット帽。'],
+    'industrial:art': ['Framed works over a row of photocopied posters.', 'コピーで刷ったポスターの列の上に、額装の作品。'],
+  };
 
   const [tip, setTip] = useState<{ id: string; x: number; y: number } | null>(null);
   const tipItem = tip ? items.find((i) => i.id === tip.id) : null;
@@ -137,7 +150,7 @@ export default function GalleryClient({ initial, cfg }: { initial: ShopItem[]; c
         <div className="g2-intro" key={label}>
           <span>{two(label + 1)} / {two(groups.length)}</span>
           <h1>{lang === 'ja' ? g.ja : g.en}</h1>
-          <p>{lang === 'ja' ? g.dja : g.den}</p>
+          <p>{(() => { const d = DESC[`${g.style}:${g.dp}`]; return d ? (lang === 'ja' ? d[1] : d[0]) : lang === 'ja' ? g.dja : g.den; })()}</p>
         </div>
       )}
 
