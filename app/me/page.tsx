@@ -1,0 +1,83 @@
+import Link from 'next/link';
+import { requireUser } from '@/lib/auth';
+import { listPieces } from '@/lib/market';
+import { q, setting } from '@/lib/db';
+import { date, money, pct } from '@/lib/format';
+
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Your collection' };
+
+export default async function Me() {
+  const user = await requireUser('/me');
+  const [owned, orders, currency] = await Promise.all([
+    listPieces({ ownerId: user.id, limit: 500 }),
+    q<any>(
+      `select o.*, p.title from orders o join pieces p on p.id = o.piece_id
+        where (o.buyer_id = $1 or o.seller_id = $1) and o.status = 'paid' order by o.paid_at desc limit 50`,
+      [user.id],
+    ),
+    setting<string>('currency', 'usd'),
+  ]);
+  const paidFor = new Map<string, number>();
+  for (const o of [...orders].reverse()) if (o.buyer_id === user.id) paidFor.set(o.piece_id, o.price_cents);
+  const value = owned.reduce((s, p) => s + (p.last_price ?? 0), 0);
+  const cost = owned.reduce((s, p) => s + (paidFor.get(p.id) ?? 0), 0);
+  return (
+    <section className="section">
+      <div className="wrap stack" style={{ gap: 28 }}>
+        <div className="row between">
+          <h1 className="h2">Your collection</h1>
+          <span className="mono muted">{user.handle}</span>
+        </div>
+        <div className="stats">
+          <div className="stat"><div className="label">Pieces</div><div className="v">{owned.length}</div></div>
+          <div className="stat"><div className="label">At last sale prices</div><div className="v">{money(value, currency)}</div></div>
+          <div className="stat"><div className="label">You paid</div><div className="v">{money(cost, currency)}</div></div>
+        </div>
+        {owned.length === 0 ? (
+          <div className="empty">You don’t own any pieces yet. <Link href="/market">Browse the market →</Link></div>
+        ) : (
+          <div className="scroll">
+            <table className="t">
+              <thead><tr><th>Piece</th><th className="r">You paid</th><th className="r">Last sale</th><th className="r">Change</th><th>Status</th></tr></thead>
+              <tbody>
+                {owned.map((p) => {
+                  const paid = paidFor.get(p.id);
+                  const ch = paid && p.last_price ? p.last_price / paid - 1 : null;
+                  return (
+                    <tr key={p.id}>
+                      <td><Link href={`/p/${p.id}`}>{p.title}</Link><div className="faint small mono">{p.id}</div></td>
+                      <td className="r mono">{money(paid, currency)}</td>
+                      <td className="r mono">{money(p.last_price, currency)}</td>
+                      <td className={`r mono ${ch == null ? 'faint' : ch >= 0 ? 'up' : 'down'}`}>{pct(ch)}</td>
+                      <td>{p.listing_id ? <span className="badge live">Listed {money(p.listing_price, currency)}</span> : <Link href={`/p/${p.id}`} className="small muted">List for sale →</Link>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <h2 className="h3">Trades</h2>
+        {orders.length === 0 ? <div className="empty small">No trades yet.</div> : (
+          <div className="scroll">
+            <table className="t">
+              <thead><tr><th>Date</th><th>Piece</th><th>Side</th><th className="r">Price</th><th className="r">You received</th></tr></thead>
+              <tbody>
+                {orders.map((o) => (
+                  <tr key={o.id}>
+                    <td className="mono small">{date(o.paid_at)}</td>
+                    <td><Link href={`/p/${o.piece_id}`}>{o.title}</Link></td>
+                    <td>{o.buyer_id === user.id ? 'Bought' : 'Sold'}</td>
+                    <td className="r mono">{money(o.price_cents, currency)}</td>
+                    <td className="r mono">{o.seller_id === user.id ? money(o.seller_net_cents, currency) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

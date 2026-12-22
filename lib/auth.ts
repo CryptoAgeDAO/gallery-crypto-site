@@ -1,0 +1,93 @@
+import 'server-only';
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { one } from './db';
+
+export type Role = 'admin' | 'dealer' | 'collector';
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  handle: string;
+  role: Role;
+  shop: string;
+  city: string;
+  bio: string;
+  instagram: string;
+}
+
+const COOKIE = 'gc_session';
+const DAYS = 30;
+
+function secret(): string {
+  const s = process.env.SESSION_SECRET;
+  if (s && s.length >= 32) return s;
+  if (process.env.NODE_ENV === 'production' && process.env.VERCEL_ENV !== 'preview') throw new Error('SESSION_SECRET must be set (32+ characters)');
+  return 'dev-only-secret-change-me-dev-only-secret';
+}
+
+export function hashPassword(pw: string): string {
+  const salt = randomBytes(16);
+  const key = scryptSync(pw, salt, 32);
+  return `scrypt$${salt.toString('base64')}$${key.toString('base64')}`;
+}
+export function checkPassword(pw: string, stored: string): boolean {
+  const [, s, k] = stored.split('$');
+  if (!s || !k) return false;
+  const key = scryptSync(pw, Buffer.from(s, 'base64'), 32);
+  const want = Buffer.from(k, 'base64');
+  return key.length === want.length && timingSafeEqual(key, want);
+}
+
+function sign(v: string) {
+  return createHmac('sha256', secret()).update(v).digest('base64url');
+}
+
+export function startSession(userId: string) {
+  const exp = Date.now() + DAYS * 864e5;
+  const v = `${userId}.${exp}`;
+  cookies().set(COOKIE, `${v}.${sign(v)}`, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: DAYS * 86400,
+  });
+}
+export function endSession() {
+  cookies().delete(COOKIE);
+}
+
+export async function currentUser(): Promise<User | null> {
+  const raw = cookies().get(COOKIE)?.value;
+  if (!raw) return null;
+  const parts = raw.split('.');
+  if (parts.length !== 3) return null;
+  const [id, exp, mac] = parts;
+  const want = sign(`${id}.${exp}`);
+  if (mac.length !== want.length || !timingSafeEqual(Buffer.from(mac), Buffer.from(want))) return null;
+  if (Number(exp) < Date.now()) return null;
+  return one<User>(
+    'select id, email, name, handle, role, shop, city, bio, instagram from users where id = $1',
+    [id],
+  );
+}
+
+export async function requireUser(next = '/'): Promise<User> {
+  const u = await currentUser();
+  if (!u) redirect(`/login?next=${encodeURIComponent(next)}`);
+  return u;
+}
+export async function requireRole(roles: Role[], next = '/'): Promise<User> {
+  const u = await requireUser(next);
+  if (!roles.includes(u.role)) redirect('/');
+  return u;
+}
+
+export function newHandle(): string {
+  return 'c-' + randomBytes(3).toString('hex').toUpperCase();
+}
+export function newCode(): string {
+  return randomBytes(9).toString('base64url');
+}
