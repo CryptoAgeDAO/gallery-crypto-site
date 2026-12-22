@@ -157,6 +157,13 @@ create table if not exists outbox (
 alter table pieces drop constraint if exists pieces_status_check;
 alter table pieces add constraint pieces_status_check check (status in ('draft','review','approved','rejected'));
 
+-- Three account types. Only one administrator can ever exist (the GALLERY CRYPTO account),
+-- and invitations can only ever create dealer accounts.
+create unique index if not exists users_one_admin on users ((true)) where role = 'admin';
+update invites set role = 'dealer' where role <> 'dealer';
+alter table invites drop constraint if exists invites_role_check;
+alter table invites add constraint invites_role_check check (role = 'dealer');
+
 insert into settings(key, value) values
   ('primary_commission_pct', '20'),
   ('resale_fee_pct', '8'),

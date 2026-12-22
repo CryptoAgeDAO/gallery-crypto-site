@@ -28,6 +28,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <nav className="nav">
               <Link href="/market">Market</Link>
               <Link href="/indices">Index</Link>
+              <Link href="/dealers">Dealers</Link>
               <Link href="/how">How it works</Link>
             </nav>
             <div className="who">

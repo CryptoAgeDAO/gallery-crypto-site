@@ -27,7 +27,9 @@ export default async function Me() {
       <div className="wrap stack" style={{ gap: 28 }}>
         <div className="row between">
           <h1 className="h2">Your collection</h1>
-          <span className="mono muted">{user.handle}</span>
+          <span className="mono muted">
+            {user.handle} · {user.role === 'admin' ? 'Administrator' : user.role === 'dealer' ? 'Dealer account' : 'Collector account'}
+          </span>
         </div>
         <div className="stats">
           <div className="stat"><div className="label">Pieces</div><div className="v">{owned.length}</div></div>

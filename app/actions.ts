@@ -66,7 +66,7 @@ export async function acceptInvite(f: FormData) {
   const u = await one<{ id: string }>(
     `insert into users(email, name, handle, role, pw_hash, shop, city, bio, instagram)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id`,
-    [inv.email, str(f, 'name'), taken ? `${handle}-${newHandle().slice(2)}` : handle, inv.role, hashPassword(pw), shop,
+    [inv.email, str(f, 'name'), taken ? `${handle}-${newHandle().slice(2)}` : handle, 'dealer', hashPassword(pw), shop,
      str(f, 'city'), str(f, 'bio'), str(f, 'instagram').replace(/^@/, '')],
   );
   await q('update invites set used_at = now() where code = $1', [code]);

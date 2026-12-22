@@ -37,7 +37,7 @@ const CARD_SELECT = `
   left join lateral (select price_cents from orders where piece_id = p.id and status='paid' order by paid_at desc offset 1 limit 1) s2 on true
 `;
 
-export async function listPieces(opts: { category?: string; listedOnly?: boolean; sort?: string; ownerId?: string; limit?: number } = {}) {
+export async function listPieces(opts: { category?: string; listedOnly?: boolean; sort?: string; ownerId?: string; dealer?: string; limit?: number } = {}) {
   const where: string[] = ["p.status = 'approved'"];
   const params: unknown[] = [];
   if (opts.category && ['vintage', 'art', 'collab'].includes(opts.category)) {
@@ -47,6 +47,10 @@ export async function listPieces(opts: { category?: string; listedOnly?: boolean
   if (opts.ownerId) {
     params.push(opts.ownerId);
     where.push(`p.owner_id = $${params.length}`);
+  }
+  if (opts.dealer) {
+    params.push(opts.dealer);
+    where.push(`d.handle = $${params.length}`);
   }
   if (opts.listedOnly) where.push('l.id is not null');
   const order =
@@ -173,4 +177,25 @@ export async function marketStats() {
           from pieces p where p.status='approved') t) as market_value`,
   );
   return s as { pieces: number; listed: number; volume30: number; trades: number; market_value: number };
+}
+
+export interface DealerPin {
+  handle: string; shop: string; city: string | null; bio: string | null; instagram: string | null;
+  pieces: number; for_sale: number; is_demo: boolean;
+}
+
+/** Dealers with at least one approved piece, for the world map. */
+export async function listDealers() {
+  return q<DealerPin>(
+    `select d.handle, coalesce(d.shop, d.name, d.handle) as shop, d.city, d.bio, d.instagram,
+            count(p.id)::int as pieces,
+            count(l.id)::int as for_sale,
+            bool_and(p.is_demo) as is_demo
+       from users d
+       join pieces p on p.dealer_id = d.id and p.status = 'approved'
+       left join listings l on l.piece_id = p.id and l.status in ('active','reserved')
+      where d.role in ('dealer','admin')
+      group by d.id
+      order by count(p.id) desc, d.shop`,
+  );
 }

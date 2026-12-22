@@ -1,19 +1,21 @@
 import Link from 'next/link';
 import LineChart from '@/components/LineChart';
 import PieceGrid from '@/components/PieceGrid';
-import { listPieces, marketIndex, marketStats, recentSales } from '@/lib/market';
+import { listDealers, listPieces, marketIndex, marketStats, recentSales } from '@/lib/market';
+import WorldMap from '@/components/WorldMap';
 import { setting } from '@/lib/db';
 import { money, pct } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Home() {
-  const [stats, index, sales, listed, currency] = await Promise.all([
+  const [stats, index, sales, listed, currency, dealers] = await Promise.all([
     marketStats(),
     marketIndex(),
     recentSales(14),
     listPieces({ listedOnly: true, limit: 8 }),
     setting<string>('currency', 'usd'),
+    listDealers(),
   ]);
   const last = index.at(-1);
   const yearAgo = index.at(-13) ?? index[0];
@@ -86,6 +88,12 @@ export default async function Home() {
         <div className="wrap stack" style={{ gap: 20 }}>
           <div className="row between"><h2 className="h3">For sale now</h2><Link href="/market" className="small muted">All pieces →</Link></div>
           <PieceGrid items={listed} currency={currency} />
+        </div>
+      </section>
+      <section className="section">
+        <div className="wrap stack" style={{ gap: 20 }}>
+          <h2 className="h3">Where the pieces come from</h2>
+          <WorldMap dealers={dealers} compact />
         </div>
       </section>
     </>

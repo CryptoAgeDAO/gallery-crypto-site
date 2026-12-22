@@ -1,3 +1,4 @@
+import { CITY_NAMES } from '@/lib/cities';
 import { notFound } from 'next/navigation';
 import Notices from '@/components/Notices';
 import { one } from '@/lib/db';
@@ -26,7 +27,9 @@ export default async function Invite({ params, searchParams }: { params: { code:
                 <label className="field"><span>Shop or dealer name</span><input id="shop" name="shop" required /></label>
               </div>
               <div className="cols">
-                <label className="field"><span>City</span><input id="city" name="city" defaultValue="Los Angeles" /></label>
+                <label className="field"><span>City</span><input id="city" name="city" defaultValue="Los Angeles" list="city-list" autoComplete="off" />
+                  <datalist id="city-list">{CITY_NAMES.map((c) => <option key={c} value={c} />)}</datalist>
+                  <small>Pick from the list so your shop appears on the world map.</small></label>
                 <label className="field"><span>Instagram</span><input id="instagram" name="instagram" placeholder="@" /></label>
               </div>
               <label className="field"><span>About your shop</span><textarea id="bio" name="bio" /></label>

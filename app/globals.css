@@ -163,3 +163,23 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--f
   .form-bar .btn { flex: 1; }
   input, select, textarea { font-size: 16px; } /* stops iOS zooming into fields */
 }
+
+/* World map of dealers */
+.worldmap { margin: 0; display: grid; gap: 10px; }
+.worldmap svg { width: 100%; height: auto; display: block; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.worldmap .wm-dot { fill: var(--fg); stroke: var(--bg); stroke-width: 1.5; }
+.worldmap .wm-pulse { fill: none; stroke: var(--fg); stroke-opacity: .35; stroke-width: 1; transform-box: fill-box; transform-origin: center; animation: wm-pulse 2.6s ease-out infinite; }
+.worldmap a:hover .wm-dot, .worldmap a:focus .wm-dot { fill: var(--up); }
+.worldmap .wm-n { fill: var(--bg); font: 600 9px var(--mono); text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.worldmap .wm-label { fill: var(--fg); font: 11px var(--mono); paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
+@keyframes wm-pulse { from { transform: scale(.6); stroke-opacity: .5; } to { transform: scale(1.4); stroke-opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .worldmap .wm-pulse { animation: none; } }
+@media (max-width: 640px) {
+  .worldmap .wm-dot { r: 13px; }
+  .worldmap .wm-pulse { display: none; }
+  .worldmap .wm-n { font-size: 15px; }
+  .worldmap .wm-label { font-size: 26px; stroke-width: 5px; }
+}
+.dealer-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.dealer-card { border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: grid; gap: 6px; background: var(--panel); scroll-margin-top: 90px; }
+.dealer-card:target { border-color: var(--fg); }
