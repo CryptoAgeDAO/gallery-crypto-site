@@ -9,9 +9,11 @@ import ModelViewerLazy from './ModelViewerLazy';
 import type { ViewerApi } from './ModelViewer';
 import SnsExport from './SnsExport';
 import { tt } from './Lang';
+import { CLO_ACCEPT, type Unit } from '@/lib/cloImport';
+import CloSource from './CloSource';
 
 type Row = { item_id: string; path: string; name: string; bytes: number; updated_at: string; show3d?: boolean | null };
-type How = 'photo' | 'scan';
+type How = 'photo' | 'scan' | 'clo';
 const MAX = 50 * 1024 * 1024;
 const SCAN_ACCEPT = '.glb,.gltf,.obj,.mtl,.ply,.stl,.fbx,.jpg,.jpeg,.png,.webp,.bin';
 const mb = (b: number) => `${(b / 1024 / 1024).toFixed(1)} MB`;
@@ -30,6 +32,8 @@ export default function ModelAdmin({ itemId, photos = [], lengthCm }: { itemId?:
   const [front, setFront] = useState<File | null>(null);
   const [back, setBack] = useState<File | null>(null);
   const [scan, setScan] = useState<File[]>([]);
+  const [clo, setClo] = useState<File[]>([]);
+  const [unit, setUnit] = useState<Unit>('auto');
   const [heightCm, setHeightCm] = useState(lengthCm || 0);
   const [show, setShow] = useState<'3d' | '2d'>('3d');
   const [busy, setBusy] = useState(false);
@@ -79,7 +83,7 @@ export default function ModelAdmin({ itemId, photos = [], lengthCm }: { itemId?:
     setSt(error ? tt('Error: ', 'エラー：') + error.message : v === '3d' ? tt('The piece page now opens in 3D', '作品ページは3Dで表示されます') : tt('The piece page now shows photos only', '作品ページは写真（2D）で表示されます'));
   };
 
-  const ready = how === 'photo' ? !!front : scan.length > 0;
+  const ready = how === 'photo' ? !!front : how === 'clo' ? clo.some((f) => /\.(glb|gltf|obj|fbx)$/i.test(f.name)) : scan.length > 0;
 
   // 公開する：変換 → 品質チェック → アップロード
   const publish = async () => {
@@ -89,7 +93,15 @@ export default function ModelAdmin({ itemId, photos = [], lengthCm }: { itemId?:
     try {
       // 3D の処理は重いので、押したときに読み込む
       const [{ fromPhotos, fromScan }, { checkModel }] = await Promise.all([import('@/lib/make3d'), import('@/lib/modelCheck')]);
-      const file = how === 'photo' ? await fromPhotos(front!, back, heightCm, say) : await fromScan(scan, front, back, heightCm, say);
+      let file: File;
+      if (how === 'clo') {
+        // CLO 3D の書き出しは形も素材もそのまま使う（切り抜きや床の除去はしない）。単位だけ m にそろえる
+        say(['Reading the CLO 3D export…', 'CLO 3D の書き出しを読み込んでいます…']);
+        const { cloToGlb } = await import('@/lib/cloImport');
+        const r = await cloToGlb(clo, { unit, heightCm });
+        say([`Size ${r.sizeCm.map((v) => v.toFixed(0)).join(' × ')} cm (unit: ${r.unit}) · ${r.tris.toLocaleString()} triangles · ${r.textures} textures`, `大きさ ${r.sizeCm.map((v) => v.toFixed(0)).join(' × ')} cm（単位：${r.unit}）・三角形 ${r.tris.toLocaleString()}・画像 ${r.textures}枚`]);
+        file = r.file;
+      } else file = how === 'photo' ? await fromPhotos(front!, back, heightCm, say) : await fromScan(scan, front, back, heightCm, say);
       say(['Checking quality…', '品質をチェックしています…']);
       const rep = await checkModel(file);
       const bad = rep.items.filter((i) => i.level === 'bad');
@@ -103,7 +115,7 @@ export default function ModelAdmin({ itemId, photos = [], lengthCm }: { itemId?:
       if (error && /show3d/i.test(error.message) && (await setupDb())) ({ error } = await db.from('item_models').upsert(rec));
       if (error) { await db.storage.from('models').remove([path]); throw error; }
       if (row?.path) await db.storage.from('models').remove([row.path]);
-      setFront(null); setBack(null); setScan([]); setSteps([]);
+      setFront(null); setBack(null); setScan([]); setClo([]); setSteps([]);
       setSt(show === '3d' ? tt('Published — the piece opens in 3D on the site', '公開しました — サイトの作品ページが3Dで開きます') : tt('Saved — the piece shows photos (2D); switch to 3D any time', '保存しました — 作品ページは写真（2D）で表示中。いつでも3Dに切り替えられます'));
       await load();
     } catch (e) {
@@ -158,6 +170,8 @@ export default function ModelAdmin({ itemId, photos = [], lengthCm }: { itemId?:
             </div>
           )}
 
+          <CloSource itemId={itemId} glbUrl={row ? modelUrl(row.path) : null} />
+
           <div className="m3d-one">
             <fieldset>
               <legend>{row ? tt('Make the 3D again', '3Dを作り直す') : tt('How to make the 3D', '3Dの作り方')}</legend>
@@ -168,6 +182,10 @@ export default function ModelAdmin({ itemId, photos = [], lengthCm }: { itemId?:
               <label className="m3d-opt">
                 <input type="radio" name={`how-${itemId}`} checked={how === 'scan'} onChange={() => setHow('scan')} />
                 <span><b>{tt('From photos + a 3D scan', '写真＋スキャンから3D')}</b><small>{tt('The scan gives the shape; if it has no colour, the photos give it', 'スキャンで形を、スキャンに色がなければ写真で色をつけます')}</small></span>
+              </label>
+              <label className="m3d-opt">
+                <input type="radio" name={`how-${itemId}`} checked={how === 'clo'} onChange={() => setHow('clo')} />
+                <span><b>{tt('From CLO 3D', 'CLO 3D から')}</b><small>{tt('Export from CLO (File ▶ Export ▶ glTF/GLB, OBJ or FBX) and choose the file — for OBJ, also the .mtl and texture images. Shape and fabric are kept as made in CLO.', 'CLO で書き出したファイル（ファイル ▶ エクスポート ▶ glTF/GLB・OBJ・FBX）を選びます。OBJ のときは .mtl と生地の画像もいっしょに。形も生地も CLO で作ったまま使います。')}</small></span>
               </label>
 
               {photos.length > 0 && (
@@ -182,7 +200,20 @@ export default function ModelAdmin({ itemId, photos = [], lengthCm }: { itemId?:
                   </div>
                 </div>
               )}
-              <div className="row" style={{ justifyContent: 'flex-start' }}>
+              {how === 'clo' && (
+                <div className="row" style={{ justifyContent: 'flex-start', alignItems: 'center' }}>
+                  <label className={'btn' + (clo.length ? ' primary' : '')} style={{ cursor: 'pointer', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {clo.length ? `CLO：${clo.map((f) => f.name).join(' + ')}` : tt('CLO export files', 'CLO の書き出しファイル')}
+                    <input type="file" multiple accept={CLO_ACCEPT} hidden onChange={(e) => { setClo(Array.from(e.target.files || [])); e.target.value = ''; }} />
+                  </label>
+                  <label className="m3d-unit">{tt('Unit', '単位')}
+                    <select value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
+                      <option value="auto">{tt('Auto', '自動')}</option><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option>
+                    </select>
+                  </label>
+                </div>
+              )}
+              {how !== 'clo' && <div className="row" style={{ justifyContent: 'flex-start' }}>
                 {fileBtn(tt('Front photo', '正面の写真'), front, setFront)}
                 {fileBtn(tt('Back photo (optional)', '背面の写真（任意）'), back, setBack)}
                 {how === 'scan' && (
@@ -191,9 +222,9 @@ export default function ModelAdmin({ itemId, photos = [], lengthCm }: { itemId?:
                     <input type="file" multiple accept={SCAN_ACCEPT} hidden onChange={(e) => { setScan(Array.from(e.target.files || [])); e.target.value = ''; }} />
                   </label>
                 )}
-              </div>
+              </div>}
               <label className="m3d-h">
-                <span>{tt('Real length (cm) — from the base of the neck at the shoulder to the hem, measured flat', '実物の着丈（cm）— 平置きで、肩の首の付け根から裾まで')}{lengthCm ? tt(' · from the field', '・現場で測った値') : ''}</span>
+                <span>{tt('Real length (cm) — from the base of the neck at the shoulder to the hem, measured flat', '実物の着丈（cm）— 平置きで、肩の首の付け根から裾まで')}{lengthCm ? tt(' · from the field', '・現場で測った値') : ''}{how === 'clo' ? tt(' · optional for CLO: leave empty to keep CLO’s size', '・CLO のときは空欄なら CLO の大きさのまま') : ''}</span>
                 <input type="number" inputMode="decimal" min={0} step={0.5} placeholder="70" value={heightCm || ''} onChange={(e) => setHeightCm(Math.max(0, Number(e.target.value) || 0))} />
               </label>
             </fieldset>

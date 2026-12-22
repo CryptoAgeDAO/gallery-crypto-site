@@ -21,5 +21,6 @@ export type ShopItem = {
   display?: 'frame' | 'hang' | 'plinth' | 'case';
   size?: number;
   heightM?: number; // 実物の高さ（m）：モックアップ・スキャンで測った大きさのまま3Dにする
+  glbUrl?: string; // サイトに公開した作品の3D（CLO 3D の書き出しなど）。ショールームで写真の立体の代わりに使う
   glbKey?: string; // この端末に保存した立体（.glb）のキー（lib/modelStore）。ショールームのスキャンの台に立体のまま並べる
 };

@@ -4200,3 +4200,10 @@ body{background:#fff}
   .g2-strip{justify-content:flex-start}.g2-strip button{width:110px}
   .g2-panel{top:auto;height:78%;width:100%;transform:translateY(100%)}.g2-panel.on{transform:none}
 }
+/* 管理画面：CLO 3D で編集する */
+.m3d-clo{border-top:1px solid var(--u-line,#e5e5e1);padding:12px 0;margin:8px 0}
+.m3d-clo summary{font-family:var(--u-mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+.m3d-steps{margin:12px 0 0;padding-left:20px;display:grid;gap:10px;font-size:13px;line-height:1.6}
+.m3d-steps .btn{margin-left:8px}
+.m3d-dl{font-size:12px;color:var(--u-mute,#6f6f6a);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.m3d-unit{display:inline-flex;gap:6px;align-items:center;font-size:12px}

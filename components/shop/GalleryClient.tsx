@@ -75,7 +75,7 @@ export default function GalleryClient({ initial, cfg }: { initial: ShopItem[]; c
       return { ...r, z: r.key, list };
     }).filter((r) => r.list.length); // 空の売り場（スキャンがまだない等）は出さない
   }, [items, phone, cfg]);
-  const rooms: SRoom[] = useMemo(() => groups.map((g) => ({ key: g.key, dp: g.dp, title: lang === 'ja' ? g.ja : g.en, pieces: g.list.map((i) => ({ id: i.id, title: i.title, code: i.code, price: i.price, kind: kindOf(i), tex: i.img || (i.pid ? cutout(i.pid) : ''), back: i.back, heightM: i.heightM, glbKey: i.glbKey })) })), [groups, lang]);
+  const rooms: SRoom[] = useMemo(() => groups.map((g) => ({ key: g.key, dp: g.dp, title: lang === 'ja' ? g.ja : g.en, pieces: g.list.map((i) => ({ id: i.id, title: i.title, code: i.code, price: i.price, glbUrl: i.glbUrl, kind: kindOf(i), tex: i.img || (i.pid ? cutout(i.pid) : ''), back: i.back, heightM: i.heightM, glbKey: i.glbKey })) })), [groups, lang]);
   const props3d = useMemo(() => normalize(cfg).props.filter((p) => p.on).map((p) => ({ ...p, url: modelUrl(p.path) })), [cfg]);
   const api = useRef<GalleryApi | null>(null);
   const [st, setSt] = useState<GState>({ room: 0, focus: null, moving: false, ready: false });

@@ -17,7 +17,7 @@ import { getModel } from '@/lib/modelStore';
 import type { GalleryApi, GState } from './Gallery3D';
 
 export type DP = 'forms' | 'scan' | 'wall' | 'outer' | 'table' | 'rack' | 'back' | 'caps' | 'case' | 'art';
-export type SPiece = { id: string; title: string; code?: string; price?: string; kind: 'garment' | 'cap' | 'art'; tex: string; back?: string; heightM?: number; glbKey?: string };
+export type SPiece = { id: string; title: string; code?: string; price?: string; glbUrl?: string; kind: 'garment' | 'cap' | 'art'; tex: string; back?: string; heightM?: number; glbKey?: string };
 export type SRoom = { key: string; dp: DP; pieces: SPiece[]; title?: string };
 export type SProp = { id: string; url: string; room: string; dx: number; dz: number; ry: number; h: number };
 
@@ -205,6 +205,17 @@ export default function Showroom3D({ rooms, props = [], apiRef, onState, onPick,
         } catch { /* 無視 */ }
       });
       const look = new THREE.Vector3(); g.updateWorldMatrix(true, false);
+      // CLO 3D などで作った作品の3Dがあれば、それをそのまま吊るす（大きさは実物のまま。極端なときだけ h に合わせる）
+      if (p.glbUrl) {
+        new GLTFLoader().load(p.glbUrl, (gltf) => {
+          if (!alive) return;
+          const o = gltf.scene, bx = new THREE.Box3().setFromObject(o), sz = bx.getSize(new THREE.Vector3()), c = bx.getCenter(new THREE.Vector3());
+          const k = sz.y > 0.25 && sz.y < 1.6 ? 1 : h / Math.max(0.001, sz.y);
+          o.scale.setScalar(k); o.position.set(-c.x * k, -bx.max.y * k, -c.z * k);
+          o.traverse((m) => { const me = m as THREE.Mesh; if (me.isMesh) { me.userData.id = p.id; me.castShadow = !mobile; hits.push(me); } });
+          g.add(o); flat.visible = false;
+        }, undefined, () => report('model: ' + p.id));
+      } else
       queue.push(async () => {
         if (!alive || built3D >= MAX3D) return;
         const F = await layerOf(p.tex); if (!F || !alive) return;

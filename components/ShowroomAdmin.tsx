@@ -30,7 +30,16 @@ export default function ShowroomAdmin() {
   const setRoom = (i: number, v: Partial<ShowroomCfg['rooms'][number]>) => setCfg((c) => ({ ...c, rooms: c.rooms.map((r, j) => (j === i ? { ...r, ...v } : r)) }));
   const move = (i: number, d: number) => setCfg((c) => { const a = [...c.rooms]; const j = i + d; if (j < 0 || j >= a.length) return c; [a[i], a[j]] = [a[j], a[i]]; return { ...c, rooms: a }; });
   const setProp = (id: string, v: Partial<PropCfg>) => setCfg((c) => ({ ...c, props: c.props.map((p) => (p.id === id ? { ...p, ...v } : p)) }));
+  const addFiles = async (fs: File[]) => {
+    const main = fs.find((f) => /\.(glb|gltf|obj|fbx)$/i.test(f.name));
+    if (!main) return setSt(tt('Choose a 3D file (.glb, .gltf, .obj or .fbx).', '3Dのファイル（.glb・.gltf・.obj・.fbx）を選んでください。'));
+    if (/\.glb$/i.test(main.name) && fs.length === 1) return addProp(main);
+    setBusy(true); setSt(tt('Converting to .glb…', '.glb に変換しています…'));
+    try { const { cloToGlb } = await import('@/lib/cloImport'); const r = await cloToGlb(fs); setBusy(false); await addProp(r.file); }
+    catch (e) { setBusy(false); setSt(tt('Could not read the file: ', 'ファイルを読めませんでした：') + (e as Error).message); }
+  };
   const addProp = async (f: File) => {
+    // CLO 3D などの書き出し（OBJ・FBX・glTF）は、ここで .glb にまとめてから置く
     if (!/\.glb$/i.test(f.name)) return setSt(tt('Choose a .glb file.', '.glb のファイルを選んでください。'));
     if (f.size > 50 * 1024 * 1024) return setSt(tt('The file is over 50 MB.', 'ファイルが50MBを超えています。'));
     setBusy(true); setSt(tt('Uploading…', 'アップロード中…'));
@@ -77,7 +86,7 @@ export default function ShowroomAdmin() {
 
       <h4 style={{ marginTop: 28 }}>{tt('3D objects', '3Dオブジェクト')}</h4>
       <p>{tt('Each object stands on the floor at the centre of an area, moved by X / Z (metres; +Z is toward the visitor), turned by degrees and scaled to a height.', '売り場の陳列の中心を基準に床に立てます。X・Z（メートル。Zのプラスは手前）でずらし、角度で回し、高さ（メートル）で大きさを決めます。')}</p>
-      <label className="btn primary">{tt('Add a .glb', '.glb を追加')}<input type="file" accept=".glb,model/gltf-binary" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) addProp(f); e.target.value = ''; }} /></label>
+      <label className="btn primary">{tt('Add a 3D object (GLB · CLO 3D OBJ / FBX / glTF)', '3Dオブジェクトを追加（GLB・CLO 3D の OBJ／FBX／glTF）')}<input type="file" multiple accept=".glb,.gltf,.bin,.obj,.mtl,.fbx,.png,.jpg,.jpeg,.webp" hidden disabled={busy} onChange={(e) => { const fs = Array.from(e.target.files || []); if (fs.length) addFiles(fs); e.target.value = ''; }} /></label>
       {cfg.props.length > 0 && (
         <table className="sra-t">
           <thead><tr><th>{tt('Show', '表示')}</th><th>{tt('Name', '名前')}</th><th>{tt('Area', '売り場')}</th><th>X (m)</th><th>Z (m)</th><th>{tt('Turn (°)', '回転（度）')}</th><th>{tt('Height (m)', '高さ（m）')}</th><th /></tr></thead>
