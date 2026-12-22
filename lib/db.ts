@@ -16,11 +16,18 @@ interface Engine extends Db {
 
 const g = globalThis as unknown as { __gcdb?: Promise<Engine> };
 
+// Bump when SCHEMA changes. The schema only runs when the stored version differs,
+// under a transaction-level advisory lock, so cold starts never take table locks.
+const SCHEMA_VERSION = '2026-12-22.2';
+const MIGRATION_LOCK = 742001;
+
 async function makePostgres(url: string): Promise<Engine> {
   const postgres = (await import('postgres')).default;
   const sql = postgres(url, {
-    max: 5,
+    max: 3,
     prepare: false, // works with Supabase's transaction pooler
+    connect_timeout: 10,
+    idle_timeout: 20,
     types: {
       bigint: { to: 20, from: [20], parse: (x: string) => Number(x), serialize: (x: number) => String(x) },
     },
@@ -32,7 +39,29 @@ async function makePostgres(url: string): Promise<Engine> {
     q: run(sql) as any,
     tx: (fn) => sql.begin((t) => fn({ q: run(t) as any })) as any,
   };
-  await sql.unsafe(SCHEMA);
+  const current = async () => {
+    try {
+      const r = await sql.unsafe("select value #>> '{}' as v from settings where key = 'schema_version'");
+      return (r[0] as any)?.v as string | undefined;
+    } catch {
+      return undefined; // first run: no settings table yet
+    }
+  };
+  if ((await current()) !== SCHEMA_VERSION) {
+    await sql.begin(async (t) => {
+      await t.unsafe('select pg_advisory_xact_lock($1)', [MIGRATION_LOCK]);
+      const r = await t.unsafe("select to_regclass('public.settings') as s");
+      const has = (r[0] as any)?.s
+        ? (await t.unsafe("select value #>> '{}' as v from settings where key = 'schema_version'"))[0]
+        : undefined;
+      if ((has as any)?.v === SCHEMA_VERSION) return;
+      await t.unsafe(SCHEMA);
+      await t.unsafe(
+        "insert into settings(key, value) values ('schema_version', to_jsonb($1::text)) on conflict (key) do update set value = excluded.value",
+        [SCHEMA_VERSION],
+      );
+    });
+  }
   return engine;
 }
 
