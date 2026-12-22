@@ -21,8 +21,32 @@ const g = globalThis as unknown as { __gcdb?: Promise<Engine> };
 const SCHEMA_VERSION = '2026-12-22.2';
 const MIGRATION_LOCK = 742001;
 
-async function makePostgres(url: string): Promise<Engine> {
+// Supabase's transaction pooler (port 6543) stalls when several queries are pipelined on one
+// connection, which happens whenever a page runs queries in parallel. Use the session pooler
+// (same host and credentials, port 5432) instead, and never send more queries at once than
+// there are connections.
+function sessionPooler(url: string) {
+  return url.replace(/(pooler\.supabase\.com):6543\b/, '$1:5432');
+}
+function limiter(n: number) {
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(fn: () => Promise<T>): Promise<T> => {
+    if (active >= n) await new Promise<void>((r) => waiting.push(r));
+    active++;
+    try {
+      return await fn();
+    } finally {
+      active--;
+      waiting.shift()?.();
+    }
+  };
+}
+
+async function makePostgres(rawUrl: string): Promise<Engine> {
   const postgres = (await import('postgres')).default;
+  const url = sessionPooler(rawUrl);
+  const slot = limiter(3);
   const sql = postgres(url, {
     max: 3,
     prepare: false, // works with Supabase's transaction pooler
@@ -35,9 +59,15 @@ async function makePostgres(url: string): Promise<Engine> {
   });
   const run = (s: any) => async (text: string, params: unknown[] = []) =>
     (await s.unsafe(text, params as any[])) as any[];
+  // Inside a transaction there is one connection: run its queries one at a time too.
+  const serial = (t: any) => {
+    const one = limiter(1);
+    const r = run(t);
+    return { q: ((text: string, params?: unknown[]) => one(() => r(text, params))) as any };
+  };
   const engine: Engine = {
-    q: run(sql) as any,
-    tx: (fn) => sql.begin((t) => fn({ q: run(t) as any })) as any,
+    q: ((text: string, params?: unknown[]) => slot(() => run(sql)(text, params))) as any,
+    tx: (fn) => slot(() => sql.begin((t) => fn(serial(t))) as any),
   };
   const current = async () => {
     try {
