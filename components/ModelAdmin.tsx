@@ -170,7 +170,7 @@ export default function ModelAdmin({ itemId, photos = [], lengthCm }: { itemId?:
             </div>
           )}
 
-          <CloSource itemId={itemId} glbUrl={row ? modelUrl(row.path) : null} />
+          <CloSource itemId={itemId} glbUrl={row ? modelUrl(row.path) : null} photos={photos} lengthCm={heightCm || undefined} />
 
           <div className="m3d-one">
             <fieldset>

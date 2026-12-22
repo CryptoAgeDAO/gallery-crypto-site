@@ -21,8 +21,8 @@ export const ROOM_KEYS: { key: string; en: string; ja: string }[] = [
 // 売り場のしつらえの初期値：アトリエ（白い布・塗り壁・テープ・トルソー）とインダストリアル（足場パイプ・コンクリート・マネキン・ロッカー・ポスター）を交互に
 export const DEFAULT_STYLE: Record<string, Style> = { forms: 'industrial', scan: 'gallery', wall: 'industrial', outer: 'industrial', rack: 'industrial', table: 'atelier', back: 'atelier', case: 'atelier', caps: 'industrial', art: 'industrial' };
 export const STYLES: { key: Style; en: string; ja: string }[] = [
-  { key: 'atelier', en: 'Atelier — white cloth, painted walls, masking tape, dress forms', ja: 'アトリエ — 白い布・塗り壁・マスキングテープ・トルソー' },
-  { key: 'industrial', en: 'Industrial — scaffold pipes, concrete, mannequins, lockers, photocopied posters', ja: 'インダストリアル — 足場パイプ・コンクリート・マネキン・ロッカー・コピーのポスター' },
+  { key: 'atelier', en: 'Atelier — white cloth, painted walls, masking tape, white hangers', ja: 'アトリエ — 白い布・塗り壁・マスキングテープ・白いハンガー' },
+  { key: 'industrial', en: 'Industrial — scaffold pipes, concrete, lockers, photocopied posters', ja: 'インダストリアル — 足場パイプ・コンクリート・ロッカー・コピーのポスター' },
   { key: 'gallery', en: 'Gallery — plain white', ja: 'ギャラリー — 白・シンプル' },
 ];
 

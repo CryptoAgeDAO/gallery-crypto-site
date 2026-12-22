@@ -4207,3 +4207,4 @@ body{background:#fff}
 .m3d-steps .btn{margin-left:8px}
 .m3d-dl{font-size:12px;color:var(--u-mute,#6f6f6a);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .m3d-unit{display:inline-flex;gap:6px;align-items:center;font-size:12px}
+.fd .fd-clo{font-family:var(--u-mono)!important;font-size:11px;letter-spacing:.08em;border:1px solid #111!important;background:#fff!important;color:#111!important;padding:6px 8px}

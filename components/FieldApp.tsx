@@ -189,6 +189,24 @@ export default function FieldApp({ demo }: { demo: boolean }) {
     );
   }
 
+  // CLO 3D 用のキット：写真の輪郭をパターン（DXF）に、写真を生地の画像に。iPhone では共有シートから AirDrop・ファイル・メールで Mac／PC へ
+  const cloKit = async (d: Draft) => {
+    try {
+      setToast('CLO 3D 用のキットを作っています…');
+      const { makeCloKit } = await import('@/lib/cloKit');
+      const p0 = d.precise?.[0];
+      const r = await makeCloKit({ front: p0?.blob || d.photos[0], back: d.photos[1] ? (d.precise?.[1]?.blob || d.photos[1]) : null, pxPerMm: p0?.pxPerMm, lengthCm: d.measures?.length_cm, name: d.no });
+      const f = new File([r.zip], r.name, { type: 'application/zip' });
+      const nav = navigator as Navigator & { canShare?: (x: { files: File[] }) => boolean };
+      if (nav.canShare?.({ files: [f] })) await nav.share({ files: [f], title: r.name });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = r.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }
+      setToast(`キットを書き出しました（前身頃 ${(r.sizeMm[0] / 10).toFixed(0)}×${(r.sizeMm[1] / 10).toFixed(0)} cm）。Mac／PC の CLO 3D で開けます`);
+    } catch (e) {
+      setToast((e as Error).message === 'NO_GARMENT' ? '服の輪郭が取れませんでした。無地の背景に平置きして撮り直してください' : 'キットを作れませんでした：' + (e as Error).message);
+    }
+    setTimeout(() => setToast(''), 4000);
+  };
+
   return (
     <main className="fd">
       <header className="fd-top">
@@ -253,6 +271,7 @@ export default function FieldApp({ demo }: { demo: boolean }) {
           <div key={d.id} className="fd-row">
             {d.photos[0] && <img src={URL.createObjectURL(d.precise?.[0]?.blob || d.photos[0])} alt="" />}
             <div><b>{d.no}{d.measures?.length_cm ? ` · 着丈${d.measures.length_cm}` : ''}{d.measures?.width_cm ? ` · 身幅${d.measures.width_cm}` : ''}</b><span>{d.dealer || 'ディーラー未入力'}{d.place ? ` · ${d.place}` : ''}</span><em>{demo ? 'デモ' : d.synced ? '送信済み' : '端末に保存'}</em></div>
+            <button className="fd-clo" onClick={() => cloKit(d)} aria-label="CLO 3D 用のキット">CLO</button>
             {!d.synced && <button onClick={() => remove(d)} aria-label="消す">消す</button>}
           </div>
         ))}

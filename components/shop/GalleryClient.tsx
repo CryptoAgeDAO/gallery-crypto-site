@@ -110,10 +110,10 @@ export default function GalleryClient({ initial, cfg }: { initial: ShopItem[]; c
   const two = (n: number) => String(n).padStart(2, '0');
   // 売り場の説明は、しつらえに合わせて
   const DESC: Record<string, [string, string]> = {
-    'industrial:forms': ['The newest pieces on a group of faceless mannequins, standing on a concrete block.', 'いちばん新しい作品を、コンクリートの台に立つ顔のないマネキンの群れに。'],
-    'atelier:forms': ['The newest pieces on tailor’s dress forms, over plinths draped in white cloth.', 'いちばん新しい作品を、白い布をかけた台の上の仕立て用トルソーに。'],
+    'industrial:forms': ['The newest pieces on hangers, on a scaffold rail hung over a concrete block.', 'いちばん新しい作品を、コンクリートの台の上に吊った足場パイプのレールに、ハンガーで。'],
+    'atelier:forms': ['The newest pieces on white hangers, on a white rail over a plinth draped in cloth.', 'いちばん新しい作品を、白い布の台の上の白いレールに、白いハンガーで。'],
     'industrial:wall': ['Two tiers of scaffold pipe hung from the ceiling, against raw concrete.', '天井から吊った足場パイプの二段のレール。打ちっぱなしのコンクリートの前に。'],
-    'industrial:outer': ['Two looks on mannequins, the rest on a scaffold rail hung from the ceiling.', '二体のマネキンに着せ、残りは天井から吊った足場パイプのレールに。'],
+    'industrial:outer': ['Jackets and coats on hangers, on a scaffold rail hung from the ceiling.', 'ジャケットとコートを、天井から吊った足場パイプのレールにハンガーで。'],
     'industrial:rack': ['A free-standing rack built from scaffold pipe and clamps.', '足場のパイプと継ぎ手で組んだ自立のラック。'],
     'atelier:table': ['Laid flat on a long table under white cloth, with old chairs painted white.', '白い布をかけた長い台に平置き。白く塗った古い椅子。'],
     'atelier:back': ['On a painted wall, each piece framed with masking tape and its record label.', '塗り壁に、マスキングテープの枠で一着ずつ。記録のラベルつき。'],

@@ -2,14 +2,15 @@
 // CLO 3D で編集し直すための「元データ」：作品ごとに .zprj（CLO のプロジェクト）を非公開で保管し、いつでもダウンロードして CLO で開ける。
 // サイトに出ている 3D も、CLO に読み込める形（GLB・OBJ）でダウンロードできる。
 import { useCallback, useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
+import { supabase, photoUrl } from '@/lib/supabase';
+import { backOf, frontOf } from '@/lib/photoRole';
 import { tt } from './Lang';
 
 type Src = { item_id: string; path: string; name: string; bytes: number; updated_at: string };
 const MAX = 50 * 1024 * 1024; // 無料プランの1ファイルの上限
 const mb = (b: number) => `${(b / 1024 / 1024).toFixed(1)} MB`;
 
-export default function CloSource({ itemId, glbUrl }: { itemId: string; glbUrl: string | null }) {
+export default function CloSource({ itemId, glbUrl, photos = [], lengthCm }: { itemId: string; glbUrl: string | null; photos?: string[]; lengthCm?: number }) {
   const db = supabase()!;
   const [src, setSrc] = useState<Src | null>(null);
   const [st, setSt] = useState('');
@@ -46,9 +47,25 @@ export default function CloSource({ itemId, glbUrl }: { itemId: string; glbUrl: 
   const dlGlb = async () => { if (!glbUrl) return; save(await (await fetch(glbUrl)).blob(), `gallery-crypto-${itemId.slice(0, 8)}.glb`); };
   const dlObj = async () => { if (!glbUrl) return; setBusy(true); try { const { glbToObj } = await import('@/lib/cloImport'); save(await glbToObj(glbUrl), `gallery-crypto-${itemId.slice(0, 8)}-mm.obj`); } finally { setBusy(false); } };
 
+  // 写真から CLO 3D 用のキット（パターンの DXF＋生地の画像）
+  const kit = async () => {
+    const f = frontOf(photos), b = backOf(photos);
+    if (!f) return setSt(tt('Add a front photo to the piece first.', '先に作品の正面の写真を入れてください。'));
+    setBusy(true); setSt(tt('Making the CLO 3D kit…', 'CLO 3D 用のキットを作っています…'));
+    try {
+      const { makeCloKit } = await import('@/lib/cloKit');
+      const get = async (p: string) => (await fetch(photoUrl(p))).blob();
+      const r = await makeCloKit({ front: await get(f), back: b ? await get(b) : null, lengthCm: lengthCm || undefined, name: itemId.slice(0, 8) });
+      save(r.zip, r.name);
+      setSt(tt(`Kit ready — front panel ${(r.sizeMm[0] / 10).toFixed(0)} × ${(r.sizeMm[1] / 10).toFixed(0)} cm. Open README.txt for the steps.`, `キットを書き出しました（前身頃 ${(r.sizeMm[0] / 10).toFixed(0)} × ${(r.sizeMm[1] / 10).toFixed(0)} cm）。手順は中の README.txt にあります。`) + (lengthCm ? '' : tt(' No length was entered, so 70 cm was assumed.', ' 着丈が未入力のため、70cm として作りました。')));
+    } catch (e) { setSt((e as Error).message === 'NO_GARMENT' ? tt('The garment outline could not be found. Use a photo of the garment laid flat on a plain background.', '服の輪郭が取れませんでした。無地の背景に平置きした写真を使ってください。') : (e as Error).message); }
+    setBusy(false);
+  };
+
   return (
     <details className="m3d-clo" open={!!src}>
       <summary>{tt('Edit in CLO 3D', 'CLO 3D で編集する')}{src ? ` · ${src.name}` : ''}</summary>
+      <p className="m3d-dl">{tt('Start from the photos: a pattern of the outline (DXF, front and back) and the photos as fabric images. Import it in CLO 3D, sew, hang it on a hanger and edit.', '写真から始める：服の輪郭のパターン（DXF・前と後ろ）と、生地の画像になる写真のセット。CLO 3D に読み込み、縫い合わせてハンガーに掛け、そのまま編集できます。')} <button type="button" className="btn primary" disabled={busy} onClick={kit}>{tt('CLO 3D kit from photos', '写真から CLO 3D のキット')}</button></p>
       <ol className="m3d-steps">
         <li>{src ? <>{tt('Download the CLO project and open it in CLO 3D.', 'CLO のプロジェクトをダウンロードして、CLO 3D で開きます。')} <button type="button" className="btn primary" onClick={download}>{tt('Download', 'ダウンロード')} {src.name} ({mb(src.bytes)})</button></> : tt('Keep the CLO project (.zprj) here so it can be edited again later — from any computer.', 'あとで何度でも編集できるように、CLO のプロジェクト（.zprj）をここに保管します。どのパソコンからでも取り出せます。')}</li>
         <li>{tt('Edit in CLO 3D (patterns, fabric, colour, fit), then save the project.', 'CLO 3D で編集します（パターン・生地・色・シルエット）。終わったらプロジェクトを保存します。')} <label className="btn" style={{ cursor: 'pointer' }}>{src ? tt('Replace the project', 'プロジェクトを差し替える') : tt('Upload the project', 'プロジェクトを保管する')}<input type="file" accept=".zprj,.zpac,.zpt,.dxf,.zip" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ''; }} /></label></li>

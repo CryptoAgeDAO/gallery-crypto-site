@@ -275,9 +275,6 @@ export default function Showroom3D({ rooms, props = [], apiRef, onState, onPick,
     const paint = new THREE.MeshStandardMaterial({ color: 0xf3f1ec, roughness: 0.82 });
     const galv = new THREE.MeshStandardMaterial({ color: 0xaeb2b6, metalness: 0.85, roughness: 0.42 });
     const cloth = new THREE.MeshStandardMaterial({ color: 0xf6f4ef, roughness: 1, side: THREE.DoubleSide });
-    const linenT = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#e6ddcc'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 2) { g.fillStyle = `rgba(120,100,70,${0.05 + Math.random() * 0.05})`; g.fillRect(0, y, w, 1); } for (let x = 0; x < w; x += 2) { g.fillStyle = `rgba(255,255,255,${0.05 + Math.random() * 0.06})`; g.fillRect(x, 0, 1, h); } }, [3, 3]);
-    const linen = new THREE.MeshStandardMaterial({ map: linenT, roughness: 0.95 });
-    const dummyM = new THREE.MeshStandardMaterial({ color: 0xeeece7, roughness: 0.55 });
     const tapeM = new THREE.MeshStandardMaterial({ color: 0xdccca6, roughness: 1 });
     const lockerM = new THREE.MeshStandardMaterial({ color: 0x8c9592, roughness: 0.5, metalness: 0.35 });
     const concreteT = canvasTex(1024, 512, (g, w, h) => {
@@ -310,30 +307,6 @@ export default function Showroom3D({ rooms, props = [], apiRef, onState, onPick,
       for (let j = 0; j < V2; j++) for (let i = 0; i < N; i++) { const a2 = j * (N + 1) + i, b2 = a2 + N + 1; idx.push(a2, b2, a2 + 1, a2 + 1, b2, b2 + 1); }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
       const sk = new THREE.Mesh(geo, cloth); sk.castShadow = !mobile; g.add(sk);
-      return g;
-    };
-    // 仕立て用のトルソー（麻の胴体・黒い一本脚・三本の足）。服は胸の前に着せる
-    const dressForm = (parent: THREE.Object3D, p: SPiece, ri: number, x: number, z: number, ry: number, base = 0) => {
-      const g = grp(x, z, ry, base, parent);
-      rod(V(0, 0.02, 0), V(0, 1.02, 0), 0.016, black, g);
-      for (let k = 0; k < 3; k++) { const a2 = (k / 3) * Math.PI * 2; rod(V(0, 0.06, 0), V(Math.cos(a2) * 0.28, 0.01, Math.sin(a2) * 0.28), 0.012, black, g); }
-      const prof = [[0.0, 0], [0.13, 0.0], [0.15, 0.08], [0.13, 0.2], [0.14, 0.32], [0.17, 0.46], [0.18, 0.54], [0.14, 0.6], [0.06, 0.64], [0.05, 0.7], [0.0, 0.7]].map(([r2, y]) => new THREE.Vector2(r2, y));
-      const bust = new THREE.Mesh(new THREE.LatheGeometry(prof, 32), linen); bust.scale.set(0.95, 1, 0.55); bust.position.y = 1.0; bust.castShadow = !mobile; g.add(bust);
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), new THREE.MeshStandardMaterial({ color: 0x6b4b2e, roughness: 0.6 })); knob.position.y = 1.72; g.add(knob);
-      const a = grp(0, 0.15, 0, 1.66, g); // 胴体（奥行き ±0.11m）より手前に着せる
-      const gm = garment(a, p, 0.8, ri, FACE, 2.4, false); lift.set(p.id, gm);
-      return g;
-    };
-    // 顔のないマネキン（つや消しの白）。服は胸の前に
-    const mannequin = (parent: THREE.Object3D, p: SPiece, ri: number, x: number, z: number, ry: number, base: number) => {
-      const g = grp(x, z, ry, base, parent);
-      const m = dummyM;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 24, 16), m); head.scale.set(0.9, 1.15, 1); head.position.y = 1.74; g.add(head);
-      rod(V(0, 1.58, 0), V(0, 1.66, 0), 0.045, m, g);
-      const tp = [[0.0, 0], [0.16, 0.0], [0.17, 0.12], [0.14, 0.26], [0.16, 0.4], [0.2, 0.52], [0.19, 0.58], [0.06, 0.62], [0, 0.62]].map(([r2, y]) => new THREE.Vector2(r2, y));
-      const torso = new THREE.Mesh(new THREE.LatheGeometry(tp, 24), m); torso.scale.set(1.05, 1, 0.62); torso.position.y = 0.96; torso.castShadow = !mobile; g.add(torso);
-      for (const sx of [-1, 1]) { rod(V(sx * 0.09, 0.96, 0), V(sx * 0.1, 0.06, 0.01), 0.055, m, g); const ft = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.24), m); ft.position.set(sx * 0.1, 0.03, 0.06); g.add(ft); rod(V(sx * 0.2, 1.5, 0), V(sx * 0.26, 0.86, 0.04), 0.035, m, g); }
-      const a = grp(0, 0.16, 0, 1.56, g); const gm = garment(a, p, 0.78, ri, FACE, 2.5, false); lift.set(p.id, gm);
       return g;
     };
     // 足場のパイプ（亜鉛めっき）と継ぎ手
@@ -373,34 +346,31 @@ export default function Showroom3D({ rooms, props = [], apiRef, onState, onPick,
     // 特別な陳列。できたときは見る位置を返す。null ならふつうの陳列へ
     const styled = (room: SRoom, ri: number, B: THREE.Group, wall: THREE.Group, x0: number): { look: THREE.Vector3; pos: THREE.Vector3 } | null => {
       const st = room.style || 'gallery', ps = room.pieces, n = ps.length;
-      if (st === 'atelier' && room.dp === 'forms') { // トルソーを白い布の台に
-        const xs = spread(n, Math.min(6, 2.4 * (n - 1)));
-        ps.forEach((p, k) => { const h0 = k % 2 ? 0.32 : 0.18; drape(B, 1.1, h0, 1.0, xs[k], -1.0 - (k % 2) * 0.3); dressForm(B, p, ri, xs[k], -1.0 - (k % 2) * 0.3, (k - (n - 1) / 2) * -0.18, h0 + 0.025); label(B, p, xs[k] + 0.42, h0 + 0.055, -0.5 - (k % 2) * 0.3, 0, Math.PI / 2 - 0.2); obs.push({ b: [x0 + xs[k] - 0.6, x0 + xs[k] + 0.6, -1.6 - (k % 2) * 0.3, -0.45 - (k % 2) * 0.3] }); });
-        whiteChair(B, -3.9, -1.9, 0.5);
-        return { look: V(x0, 1.15, -1.2), pos: V(x0, 1.6, 4.4) };
+      if (st === 'atelier' && room.dp === 'forms') { // 白い布の台の上に、天井から吊った白いレール。白いハンガーで一着ずつ
+        const span = Math.max(3.2, 1.7 * Math.max(1, n - 1) + 1.6), y = 2.35, z = -1.1;
+        drape(B, span + 0.4, 0.2, 1.1, 0, z);
+        rod(V(-span / 2, y, z), V(span / 2, y, z), 0.016, paint, B);
+        for (const ex of [-span / 2 + 0.2, span / 2 - 0.2]) rod(V(ex, y, z), V(ex, H, z), 0.01, paint, B);
+        const xs = spread(n, span - 1.2);
+        ps.forEach((p, k) => { const a = grp(xs[k], z, 0, y, B); swayers.push({ o: a, ph: k * 1.3 }); lift.set(p.id, garment(a, p, 0.95, ri, FACE, 2.5)); label(B, p, xs[k] + 0.3, 0.226, z + 0.45, 0, Math.PI / 2 - 0.2); });
+        whiteChair(B, -span / 2 - 0.9, -1.8, 0.5);
+        obs.push({ b: [x0 - span / 2 - 0.2, x0 + span / 2 + 0.2, z - 0.55, z + 0.55] });
+        return { look: V(x0, 1.45, -1.2), pos: V(x0, 1.65, 4.4) };
       }
-      if (st === 'industrial' && room.dp === 'forms') { // マネキンの群れを、コンクリートの台に
-        const blk = box(Math.max(3.2, 1.2 * n + 0.8), 0.28, 1.6, new THREE.MeshStandardMaterial({ map: concreteT, roughness: 0.9 }), 0, 0.14, -1.1, B);
-        const xs = spread(n, Math.min(4.4, 1.1 * (n - 1)));
-        ps.forEach((p, k) => { mannequin(B, p, ri, xs[k], -1.1 + ((k * 7) % 3 - 1) * 0.28, ((k * 5) % 5 - 2) * 0.12, 0.28); label(B, p, xs[k], 0.2, -0.29, 0); });
-        obs.push({ b: [x0 - (blk.geometry as THREE.BoxGeometry).parameters.width / 2, x0 + (blk.geometry as THREE.BoxGeometry).parameters.width / 2, -1.9, -0.3] });
-        return { look: V(x0, 1.2, -1.2), pos: V(x0, 1.55, 4.4) };
-      }
-      if (st === 'industrial' && (room.dp === 'outer' || room.dp === 'wall')) { // 天井から吊った足場パイプのレール。アウターは手前にマネキン2体
-        const isOuter = room.dp === 'outer';
-        const onDummy = isOuter ? ps.slice(0, Math.min(2, n)) : [];
-        const rest = ps.slice(onDummy.length), rows = !isOuter && rest.length > 5 ? 2 : 1, per = Math.ceil(rest.length / rows);
-        const span = Math.min(onDummy.length ? 6.0 : 8.4, 1.0 * Math.max(1, per - 1) + 1.4), z = -2.1, rx = onDummy.length ? 1.3 : 0;
+      if (st === 'industrial' && (room.dp === 'outer' || room.dp === 'wall' || room.dp === 'forms')) { // 天井から吊った足場パイプのレール（トップスは二段）。新着はコンクリートの台の上に
+        const isForms = room.dp === 'forms';
+        const rest = ps, rows = room.dp === 'wall' && rest.length > 5 ? 2 : 1, per = Math.ceil(rest.length / rows);
+        const span = Math.min(8.4, (isForms ? 1.8 : 1.0) * Math.max(1, per - 1) + 1.4), z = isForms ? -1.2 : -2.1, rx = 0;
+        if (isForms) { box(span + 0.6, 0.24, 1.4, new THREE.MeshStandardMaterial({ map: concreteT, roughness: 0.9 }), 0, 0.12, z, B); obs.push({ b: [x0 - span / 2 - 0.3, x0 + span / 2 + 0.3, z - 0.7, z + 0.7] }); }
         for (let r = 0; r < rows; r++) {
           const y = rows === 1 ? 2.45 : r === 0 ? 3.55 : 2.15, zr = z + (rows === 2 && r === 1 ? 0.55 : 0);
           pipe(V(rx - span / 2, y, zr), V(rx + span / 2, y, zr), B);
           for (const ex of [-span / 2 + 0.3, 0, span / 2 - 0.3]) { pipe(V(rx + ex, y, zr), V(rx + ex, H, zr), B); clamp(V(rx + ex, y, zr), B); }
           const row = rest.slice(r * per, (r + 1) * per), xs = spread(row.length, span - 1.0);
-          row.forEach((p, k) => { const a = grp(rx + xs[k], zr, 0, y, B); swayers.push({ o: a, ph: k * 1.3 + r }); lift.set(p.id, garment(a, p, rows === 2 ? 0.8 : 1.02, ri, FACE, 2.6)); label(B, p, rx + xs[k], rows === 2 && r === 0 ? 0.04 : 0.04, zr + 0.4 + r * 0.25, 0, Math.PI / 2); });
+          row.forEach((p, k) => { const a = grp(rx + xs[k], zr, 0, y, B); swayers.push({ o: a, ph: k * 1.3 + r }); lift.set(p.id, garment(a, p, rows === 2 ? 0.8 : isForms ? 0.95 : 1.02, ri, FACE, 2.6)); label(B, p, rx + xs[k], isForms ? 0.245 : 0.04, zr + (isForms ? 0.55 : 0.4) + r * 0.25, 0, Math.PI / 2); });
         }
-        if (onDummy.length) { box(2.3, 0.22, 1.0, new THREE.MeshStandardMaterial({ map: concreteT, roughness: 0.9 }), -2.9, 0.11, -0.6, B); onDummy.forEach((p, k) => { mannequin(B, p, ri, -3.35 + k * 0.95, -0.6, 0.3 - k * 0.35, 0.22); label(B, p, -3.35 + k * 0.95, 0.16, -0.09, 0); }); obs.push({ b: [x0 - 4.1, x0 - 1.7, -1.1, -0.1] }); }
-        if (!isOuter) for (let k = 0; k < 3; k++) poster(wall, 4.1 + (k % 2) * 0.48, 2.5 - Math.floor(k / 2) * 0.66, ri * 5 + k);
-        return { look: V(x0, rows === 2 ? 2.4 : 1.75, -2), pos: V(x0, rows === 2 ? 2.1 : 1.75, 4.8) };
+        if (room.dp === 'wall') for (let k = 0; k < 3; k++) poster(wall, 4.1 + (k % 2) * 0.48, 2.5 - Math.floor(k / 2) * 0.66, ri * 5 + k);
+        return { look: V(x0, rows === 2 ? 2.4 : isForms ? 1.5 : 1.75, isForms ? -1.2 : -2), pos: V(x0, rows === 2 ? 2.1 : 1.7, isForms ? 4.4 : 4.8) };
       }
       if (st === 'industrial' && room.dp === 'rack') { // 足場パイプで組んだ自立のラック
         const L = Math.min(6.4, 0.6 * Math.max(1, n - 1) + 1.2), g0 = grp(0, -1.0, 0, 0, B);
