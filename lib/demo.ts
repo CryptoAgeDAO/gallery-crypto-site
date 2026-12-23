@@ -12,16 +12,16 @@ const enc = (s: string) => new TextEncoder().encode(s);
 function svg(kind: 'tee' | 'jacket' | 'frame' | 'cap', tone: string, mark: string) {
   const body =
     kind === 'tee'
-      ? `<path d="M120 90l60-30h40c8 18 26 28 40 28s32-10 40-28h40l60 30 40 70-62 30-18-26v236H160V164l-18 26-62-30z" fill="${tone}"/>`
+      ? `<path d="M120 90l60-30h40c8 18 26 28 40 28s32-10 40-28h40l60 30 40 70-62 30-18-26v236H160V164l-18 26-62-30z" fill="${tone}"${tone === '#e8e4da' ? ' stroke="#cfc9bc" stroke-width="3"' : ''}/>`
       : kind === 'jacket'
       ? `<path d="M130 80l70-26 40 30h80l40-30 70 26 30 120-50 14v222H150V214l-50-14z" fill="${tone}"/><path d="M280 84v352" stroke="#0a0a0b" stroke-width="4"/><circle cx="294" cy="170" r="5" fill="#0a0a0b"/><circle cx="294" cy="230" r="5" fill="#0a0a0b"/><circle cx="294" cy="290" r="5" fill="#0a0a0b"/>`
       : kind === 'cap'
       ? `<path d="M150 300c0-90 60-150 130-150s130 60 130 150z" fill="${tone}"/><path d="M130 300h300c10 0 40 10 60 34H130z" fill="${tone}" opacity=".85"/>`
       : `<rect x="140" y="90" width="280" height="340" fill="#d8d6d0"/><rect x="164" y="114" width="232" height="292" fill="${tone}"/><circle cx="280" cy="230" r="62" fill="#0a0a0b" opacity=".55"/>`;
   return enc(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 700"><rect width="560" height="700" fill="#141416"/>${body}` +
-      `<text x="280" y="560" fill="#5d5c62" font-family="monospace" font-size="22" text-anchor="middle">${mark}</text>` +
-      `<text x="280" y="600" fill="#43d18f" font-family="monospace" font-size="16" letter-spacing="6" text-anchor="middle">DEMO</text></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 700">${body}` +
+      `<text x="280" y="560" fill="#a39e94" font-family="monospace" font-size="22" text-anchor="middle">${mark}</text>` +
+      `<text x="280" y="600" fill="#1d7f55" font-family="monospace" font-size="16" letter-spacing="6" text-anchor="middle">DEMO</text></svg>`,
   );
 }
 

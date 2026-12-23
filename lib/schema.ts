@@ -183,6 +183,15 @@ create unique index if not exists offers_one_live on offers(piece_id, buyer_id) 
 create index if not exists offers_open on offers(piece_id, amount_cents desc) where status = 'open';
 alter table listings add column if not exists offer_id uuid;
 
+-- Demo pictures were drawn for a dark page; redraw them for the white gallery (only touches demo pieces).
+update images set data = convert_to(
+  replace(replace(replace(replace(convert_from(data, 'UTF8'),
+    '<rect width="560" height="700" fill="#141416"/>', ''),
+    'fill="#5d5c62" font-family', 'fill="#a39e94" font-family'),
+    'fill="#43d18f" font-family', 'fill="#1d7f55" font-family'),
+    'fill="#e8e4da"/>', 'fill="#e8e4da" stroke="#cfc9bc" stroke-width="3"/>'), 'UTF8')
+ where mime = 'image/svg+xml' and piece_id in (select id from pieces where is_demo);
+
 insert into settings(key, value) values
   ('primary_commission_pct', '20'),
   ('resale_fee_pct', '8'),

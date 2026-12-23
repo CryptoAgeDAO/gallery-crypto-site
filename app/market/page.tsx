@@ -1,45 +1,77 @@
 import Link from 'next/link';
 import PieceGrid from '@/components/PieceGrid';
-import { listPieces } from '@/lib/market';
+import { listDealers, listPieces } from '@/lib/market';
 import { setting } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Market' };
 
-const CATS = [['', 'All'], ['vintage', 'Vintage'], ['art', 'Art'], ['collab', 'Collaboration']];
+const CATS = [['', 'See all'], ['vintage', 'Vintage'], ['art', 'Art'], ['collab', 'Collaboration']];
 const STATES = [['', 'All'], ['sale', 'For sale'], ['held', 'Not for sale'], ['traded', 'Sold before'], ['offers', 'Has offers']];
-const SORTS = [['', 'Newest'], ['price_desc', 'Price, high'], ['price_asc', 'Price, low'], ['change', 'Biggest rise']];
+const SORTS = [['', 'Newest'], ['price_desc', 'Price, high to low'], ['price_asc', 'Price, low to high'], ['change', 'Biggest rise']];
 
-export default async function Market({ searchParams }: { searchParams: { cat?: string; sort?: string; listed?: string; dealer?: string; state?: string } }) {
-  const { cat = '', sort = '', dealer = '' } = searchParams;
+type SP = { cat?: string; sort?: string; listed?: string; dealer?: string; state?: string; min?: string; max?: string };
+
+export default async function Market({ searchParams }: { searchParams: SP }) {
+  const { cat = '', sort = '', dealer = '', min = '', max = '' } = searchParams;
   const state = searchParams.state || (searchParams.listed === '1' ? 'sale' : '');
-  const [items, currency] = await Promise.all([
-    listPieces({ category: cat, sort, state, dealer: dealer || undefined }),
+  const cents = (v: string) => (v && Number(v) > 0 ? Math.round(Number(v) * 100) : undefined);
+  const [items, currency, dealers] = await Promise.all([
+    listPieces({ category: cat, sort, state, dealer: dealer || undefined, min: cents(min), max: cents(max) }),
     setting<string>('currency', 'usd'),
+    listDealers(),
   ]);
   const link = (o: Record<string, string>) => {
-    const p = new URLSearchParams({ cat, sort, state, dealer, ...o });
+    const p = new URLSearchParams({ cat, sort, state, dealer, min, max, ...o });
     for (const [k, v] of [...p.entries()]) if (!v) p.delete(k);
     return `/market${p.size ? `?${p}` : ''}`;
   };
+  const active = [state, sort, dealer, min, max].filter(Boolean).length;
+  const radio = (name: string, opts: string[][], cur: string) => (
+    <div className="opts">
+      {opts.map(([v, l]) => (
+        <label key={v}><input type="radio" name={name} value={v} defaultChecked={cur === v} /><span>{l}</span></label>
+      ))}
+    </div>
+  );
   return (
-    <section className="section">
-      <div className="wrap stack" style={{ gap: 24 }}>
-        <div className="row between">
-          <h1 className="h2">Market</h1>
-          {dealer && <Link href={link({ dealer: '' })} className="small muted">Dealer: {dealer} ✕</Link>}
+    <>
+      <h1 className="sr">Market</h1>
+      <div className="shopbar">
+        <span className="side-l">{items.length} {items.length === 1 ? 'piece' : 'pieces'}{dealer && <> · <Link href={link({ dealer: '' })}>{dealer} ✕</Link></>}</span>
+        <nav className="cats" aria-label="Categories">
+          {CATS.map(([v, l]) => <Link key={v} href={link({ cat: v })} className={cat === v ? 'on' : ''}>{l}</Link>)}
+        </nav>
+        <div className="side">
+          <details className="filters">
+            <summary>Filters{active ? ` (${active})` : ''}</summary>
+            <form className="panel" action="/market">
+              {cat && <input type="hidden" name="cat" value={cat} />}
+              <fieldset><legend>Sort</legend>{radio('sort', SORTS, sort)}</fieldset>
+              <fieldset><legend>Availability</legend>{radio('state', STATES, state)}</fieldset>
+              <fieldset>
+                <legend>Price ({currency.toUpperCase()})</legend>
+                <div className="range">
+                  <input id="f-min" name="min" inputMode="decimal" placeholder="Min" defaultValue={min} aria-label="Minimum price" />
+                  <span className="faint">–</span>
+                  <input id="f-max" name="max" inputMode="decimal" placeholder="Max" defaultValue={max} aria-label="Maximum price" />
+                </div>
+              </fieldset>
+              {dealers.length > 0 && (
+                <fieldset>
+                  <legend>Dealer</legend>
+                  {radio('dealer', [['', 'Any'], ...dealers.map((d) => [d.handle, d.shop])], dealer)}
+                </fieldset>
+              )}
+              <div className="row between">
+                <Link href={cat ? `/market?cat=${cat}` : '/market'} className="small muted">Clear</Link>
+                <button className="btn">Apply</button>
+              </div>
+            </form>
+          </details>
         </div>
-        <div className="row small" style={{ flexWrap: 'wrap' }}>
-          {STATES.map(([v, l]) => <Link key={v} href={link({ state: v })} className={state === v ? 'chip on' : 'chip'}>{l}</Link>)}
-        </div>
-        <div className="row between small">
-          <div className="row">{CATS.map(([v, l]) => <Link key={v} href={link({ cat: v })} className={cat === v ? '' : 'muted'}>{l}</Link>)}</div>
-          <div className="row">
-            {SORTS.map(([v, l]) => <Link key={v} href={link({ sort: v })} className={sort === v ? '' : 'muted'}>{l}</Link>)}
-          </div>
-        </div>
-        <PieceGrid items={items} currency={currency} />
       </div>
-    </section>
+      <PieceGrid items={items} currency={currency} />
+    </>
   );
 }

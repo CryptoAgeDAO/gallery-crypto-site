@@ -40,24 +40,25 @@ export default async function PiecePage({ params, searchParams }: { params: { id
 
   return (
     <>
-      <section className="section">
-        <div className="wrap two">
-          <div className="gallery">
-            <div className="main">{images[0] && <img src={`/api/img/${images[0].id}`} alt={p.title} />}</div>
-            {images.length > 1 && (
-              <div className="thumbs">{images.slice(1).map((i) => <a key={i.id} href={`/api/img/${i.id}`}><img src={`/api/img/${i.id}`} alt="" loading="lazy" /></a>)}</div>
-            )}
-          </div>
-          <div className="stack" style={{ gap: 22, alignContent: 'start' }}>
+      <section className="piece-hero">
+        <div className="stage" tabIndex={0} aria-label={`${images.length} photo${images.length === 1 ? '' : 's'} of ${p.title}`}>
+          {images.length === 0 && <div className="shot" />}
+          {images.map((i, n) => (
+            <div key={i.id} className="shot"><img src={`/api/img/${i.id}`} alt={n === 0 ? p.title : ''} loading={n === 0 ? 'eager' : 'lazy'} /></div>
+          ))}
+        </div>
+        {images.length > 1 && <span className="stage-n">{images.length} photos · scroll sideways</span>}
+        <aside className="info-box">
+          <div className="info-in">
             <Notices ok={searchParams.ok} err={searchParams.err} />
             <div className="row">
               <span className="label">{CATEGORY_LABEL[p.category]} · {p.id}</span>
               {p.is_demo && <span className="badge">Demo</span>}
               {p.status !== 'approved' && <span className={`badge ${p.status === 'rejected' ? 'bad' : 'warn'}`}>{p.status === 'review' ? 'In review' : 'Rejected'}</span>}
             </div>
-            <h1 className="display" style={{ fontSize: 'clamp(34px,4.4vw,52px)' }}>{p.title}</h1>
+            <h1 className="piece-title">{p.title}</h1>
 
-            <div className="price-box">
+            <div className="price-box plain">
               {listing ? (
                 <>
                   <div className="row between">
@@ -98,6 +99,18 @@ export default async function PiecePage({ params, searchParams }: { params: { id
               )}
             </div>
 
+            <nav className="box-links">
+              <a href="#details">Details</a>
+              {p.status === 'approved' && <a href="#offers">Offers{offers.length ? ` (${offers.length})` : ''}</a>}
+              <a href="#record">Price history &amp; record</a>
+            </nav>
+          </div>
+        </aside>
+      </section>
+
+      <section className="section">
+        <div className="wrap piece-body">
+          <div id="offers" className="stack" style={{ gap: 22 }}>
             {p.status === 'approved' && (
               <div className="price-box offers">
                 <div className="row between">
@@ -160,6 +173,8 @@ export default async function PiecePage({ params, searchParams }: { params: { id
               </div>
             )}
 
+          </div>
+          <div id="details" className="stack" style={{ gap: 22 }}>
             <dl className="dl">
               <dt>Owner</dt><dd className="mono">{p.owner_handle}{isOwner && <span className="muted"> (you)</span>}</dd>
               <dt>Found by</dt><dd>{p.dealer_shop}{p.dealer_city ? `, ${p.dealer_city}` : ''}{p.dealer_instagram && <span className="muted"> · @{p.dealer_instagram}</span>}</dd>
@@ -175,7 +190,7 @@ export default async function PiecePage({ params, searchParams }: { params: { id
         </div>
       </section>
 
-      <section className="section">
+      <section className="section" id="record">
         <div className="wrap two">
           <div className="stack">
             <div className="row between">

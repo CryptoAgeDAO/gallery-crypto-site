@@ -13,7 +13,7 @@ export default async function Home() {
     marketStats(),
     marketIndex(),
     recentSales(14),
-    listPieces({ listedOnly: true, limit: 8 }),
+    listPieces({ listedOnly: true, limit: 10 }),
     setting<string>('currency', 'usd'),
     listDealers(),
   ]);
@@ -35,6 +35,12 @@ export default async function Home() {
         <div className="tape" aria-label="Recent sales">
           <div className="inner">{tape}{tape}</div>
         </div>
+      )}
+      {listed.length > 0 && (
+        <section aria-label="For sale now">
+          <PieceGrid items={listed} currency={currency} />
+          <div className="center-link"><Link href="/market">See all pieces</Link></div>
+        </section>
       )}
       <section className="section">
         <div className="wrap stack" style={{ gap: 28 }}>
@@ -82,12 +88,6 @@ export default async function Home() {
               </table>
             )}
           </div>
-        </div>
-      </section>
-      <section className="section">
-        <div className="wrap stack" style={{ gap: 20 }}>
-          <div className="row between"><h2 className="h3">For sale now</h2><Link href="/market" className="small muted">All pieces →</Link></div>
-          <PieceGrid items={listed} currency={currency} />
         </div>
       </section>
       <section className="section">

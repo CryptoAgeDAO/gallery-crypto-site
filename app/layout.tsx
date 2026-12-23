@@ -23,29 +23,40 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body>
         <header className="top">
-          <div className="wrap">
-            <Link href="/" className="brand">GALLERY CRYPTO</Link>
-            <nav className="nav">
-              <Link href="/market">Market</Link>
-              <Link href="/indices">Index</Link>
-              <Link href="/dealers">Dealers</Link>
-              <Link href="/how">How it works</Link>
+          <div className="top-in">
+            <nav className="nav" aria-label="Main">
+              <details className="menu-s">
+                <summary>Menu</summary>
+                <div className="drop">
+                  <Link href="/market">Market</Link>
+                  <Link href="/indices">Index</Link>
+                  <Link href="/dealers">Dealers</Link>
+                  <Link href="/how">How it works</Link>
+                </div>
+              </details>
+              <div className="nav-l">
+                <Link href="/market">Market</Link>
+                <Link href="/indices">Index</Link>
+                <Link href="/dealers">Dealers</Link>
+                <Link href="/how">How it works</Link>
+              </div>
             </nav>
+            <Link href="/" className="brand">GALLERY CRYPTO</Link>
             <div className="who">
               {user ? (
-                <>
-                  {user.role === 'admin' && <Link href="/admin">Admin</Link>}
-                  {user.role === 'dealer' && <Link href="/dealer">Dealer</Link>}
-                  <Link href="/me">Collection</Link>
-                  <Link href="/sell">Sell &amp; offers</Link>
-                  <span className="hide-s faint mono">{user.handle}</span>
-                  <form action={logout}><button className="btn ghost sm">Sign out</button></form>
-                </>
+                <details className="acct">
+                  <summary>{user.role === 'admin' ? 'Admin' : user.role === 'dealer' ? 'Dealer' : 'Account'}</summary>
+                  <div className="drop r">
+                    <span className="mono faint small">{user.handle}</span>
+                    {user.role === 'admin' && <Link href="/admin">Admin</Link>}
+                    {user.role === 'dealer' && <Link href="/dealer">Dealer desk</Link>}
+                    <Link href="/me">Collection</Link>
+                    <Link href="/sell">Sell &amp; offers</Link>
+                    <form action={logout}><button className="linkish">Sign out</button></form>
+                  </div>
+                </details>
               ) : (
-                <>
-                  <Link href="/login">Sign in</Link>
-                  <Link href="/signup" className="btn sm">Join</Link>
-                </>
+                <Link href="/login">Sign in</Link>
               )}
             </div>
           </div>

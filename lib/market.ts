@@ -9,6 +9,7 @@ export interface PieceCard {
   era: string;
   category: string;
   cover: string | null;
+  alt_img: string | null;
   dealer_shop: string;
   dealer_handle: string;
   owner_handle: string;
@@ -27,6 +28,7 @@ export interface PieceCard {
 const CARD_SELECT = `
   select p.id, p.title, p.maker, p.era, p.category, p.is_demo, p.owner_id,
     (select id::text from images i where i.piece_id = p.id order by pos limit 1) as cover,
+    (select id::text from images i where i.piece_id = p.id order by pos offset 1 limit 1) as alt_img,
     d.shop as dealer_shop, d.handle as dealer_handle, o.handle as owner_handle,
     l.id::text as listing_id, l.price_cents as listing_price, l.kind as listing_kind,
     s1.price_cents as last_price, s2.price_cents as prev_price,
@@ -41,7 +43,7 @@ const CARD_SELECT = `
   left join lateral (select price_cents from orders where piece_id = p.id and status='paid' order by paid_at desc offset 1 limit 1) s2 on true
 `;
 
-export async function listPieces(opts: { category?: string; listedOnly?: boolean; state?: string; sort?: string; ownerId?: string; dealer?: string; limit?: number } = {}) {
+export async function listPieces(opts: { category?: string; listedOnly?: boolean; state?: string; min?: number; max?: number; sort?: string; ownerId?: string; dealer?: string; limit?: number } = {}) {
   const where: string[] = ["p.status = 'approved'"];
   const params: unknown[] = [];
   if (opts.category && ['vintage', 'art', 'collab'].includes(opts.category)) {
@@ -58,6 +60,8 @@ export async function listPieces(opts: { category?: string; listedOnly?: boolean
   }
   if (opts.listedOnly || opts.state === 'sale') where.push('l.id is not null');
   if (opts.state === 'held') where.push('l.id is null');
+  if (opts.min) { params.push(opts.min); where.push(`coalesce(l.price_cents, s1.price_cents) >= $${params.length}`); }
+  if (opts.max) { params.push(opts.max); where.push(`coalesce(l.price_cents, s1.price_cents) <= $${params.length}`); }
   if (opts.state === 'traded') where.push("exists (select 1 from orders x where x.piece_id = p.id and x.status = 'paid')");
   if (opts.state === 'offers') where.push("exists (select 1 from offers f where f.piece_id = p.id and f.status = 'open' and f.expires_at > now())");
   const order =

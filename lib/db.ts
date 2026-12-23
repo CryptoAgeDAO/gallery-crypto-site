@@ -18,7 +18,7 @@ const g = globalThis as unknown as { __gcdb?: Promise<Engine> };
 
 // Bump when SCHEMA changes. The schema only runs when the stored version differs,
 // under a transaction-level advisory lock, so cold starts never take table locks.
-const SCHEMA_VERSION = '2026-12-23.2';
+const SCHEMA_VERSION = '2026-12-23.3';
 const MIGRATION_LOCK = 742001;
 
 // Supabase's transaction pooler (port 6543) stalls when several queries are pipelined on one
