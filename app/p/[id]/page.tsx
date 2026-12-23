@@ -11,6 +11,8 @@ import { buyAction, decideOfferAction, listAction, makeOfferAction, payOfferActi
 import { myOfferOn, offersOnPiece } from '@/lib/offers';
 import { releaseExpiredHolds } from '@/lib/trade';
 import EventLine from '@/components/EventLine';
+import ModelViewer from '@/components/ModelViewer';
+import { modelFor } from '@/lib/models';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,9 +29,10 @@ export default async function PiecePage({ params, searchParams }: { params: { id
   const canSee = p.status === 'approved' || user?.role === 'admin' || user?.id === p.dealer_id;
   if (!canSee) notFound();
   const isOwner = user?.id === p.owner_id;
-  const [offers, mine] = await Promise.all([
+  const [offers, mine, model] = await Promise.all([
     offersOnPiece(p.id),
     user && !isOwner ? myOfferOn(p.id, user.id) : Promise.resolve(null),
+    modelFor(p.id),
   ]);
   const best = offers[0];
   const forOffer = listing?.offer_id != null;
@@ -43,12 +46,13 @@ export default async function PiecePage({ params, searchParams }: { params: { id
     <>
       <section className="piece-hero">
         <div className="stage" tabIndex={0} aria-label={`${images.length} photo${images.length === 1 ? '' : 's'} of ${p.title}`}>
-          {images.length === 0 && <div className="shot" />}
+          {model && <div className="shot shot-3d"><ModelViewer glb={model.glb} usdz={model.usdz} poster={model.poster} title={p.title} /></div>}
+          {images.length === 0 && !model && <div className="shot" />}
           {images.map((i, n) => (
             <div key={i.id} className="shot"><img src={imgUrl(i.id)} alt={n === 0 ? p.title : ''} loading={n === 0 ? 'eager' : 'lazy'} /></div>
           ))}
         </div>
-        {images.length > 1 && <span className="stage-n">{images.length} photos · scroll sideways</span>}
+        {images.length + (model ? 1 : 0) > 1 && <span className="stage-n">{model ? '3D + ' : ''}{images.length} photo{images.length === 1 ? '' : 's'} · scroll sideways</span>}
         <aside className="info-box">
           <div className="info-in">
             <Notices ok={searchParams.ok} err={searchParams.err} />

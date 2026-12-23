@@ -13,6 +13,8 @@ import { checkoutUrl, demoPayments } from '@/lib/pay';
 import { parseMoney } from '@/lib/format';
 import { seedDemo } from '@/lib/demo';
 import { notifyInvite } from '@/lib/notify';
+import { cookies } from 'next/headers';
+import { createKitKey, revokeKitKey } from '@/lib/models';
 import { acceptOffer, declineOffer, makeOffer, withdrawOffer } from '@/lib/offers';
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
@@ -332,4 +334,25 @@ export async function payOfferAction(f: FormData) {
   if (!o) back('/sell', 'This accepted offer has expired.');
   const url = await checkoutUrl({ orderId: o.id, pieceId: o.piece_id, title: o.title, price: Number(o.price_cents), email: user.email });
   redirect(url);
+}
+
+// ---- 3D kit keys --------------------------------------------------------------
+
+export async function createKitKeyAction(f: FormData) {
+  const user = await requireRole(['dealer', 'admin'], '/dealer');
+  const key = await createKitKey(user, str(f, 'label'));
+  cookies().set('kitkey', key, { maxAge: 120, httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', path: '/dealer' });
+  redirect('/dealer');
+}
+
+export async function clearKitKeyAction() {
+  await requireRole(['dealer', 'admin'], '/dealer');
+  cookies().delete({ name: 'kitkey', path: '/dealer' });
+  redirect('/dealer');
+}
+
+export async function revokeKitKeyAction(f: FormData) {
+  const user = await requireRole(['dealer', 'admin'], '/dealer');
+  await revokeKitKey(user, str(f, 'id'));
+  back('/dealer', 'Key revoked. The kit using it can no longer upload.', 'ok');
 }

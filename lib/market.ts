@@ -10,6 +10,7 @@ export interface PieceCard {
   category: string;
   cover: string | null;
   alt_img: string | null;
+  has_3d: boolean;
   dealer_shop: string;
   dealer_handle: string;
   owner_handle: string;
@@ -29,6 +30,7 @@ const CARD_SELECT = `
   select p.id, p.title, p.maker, p.era, p.category, p.is_demo, p.owner_id,
     (select id::text from images i where i.piece_id = p.id order by pos limit 1) as cover,
     (select id::text from images i where i.piece_id = p.id order by pos offset 1 limit 1) as alt_img,
+    exists (select 1 from models m where m.piece_id = p.id and m.kind = 'glb' and m.status = 'ready') as has_3d,
     d.shop as dealer_shop, d.handle as dealer_handle, o.handle as owner_handle,
     l.id::text as listing_id, l.price_cents as listing_price, l.kind as listing_kind,
     s1.price_cents as last_price, s2.price_cents as prev_price,

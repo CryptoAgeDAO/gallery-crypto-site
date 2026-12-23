@@ -192,6 +192,34 @@ update images set data = convert_to(
     'fill="#e8e4da"/>', 'fill="#e8e4da" stroke="#cfc9bc" stroke-width="3"/>'), 'UTF8')
  where mime = 'image/svg+xml' and piece_id in (select id from pieces where is_demo);
 
+-- 3D: keys for the Mac upload kit (only a hash is kept), and the model files per piece.
+create table if not exists kit_keys (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id),
+  key_hash text not null unique,
+  label text not null default '',
+  created_at timestamptz not null default now(),
+  last_used_at timestamptz,
+  revoked_at timestamptz
+);
+create table if not exists models (
+  id uuid primary key default gen_random_uuid(),
+  piece_id text not null references pieces(id),
+  kind text not null check (kind in ('glb','usdz','poster','turntable')),
+  storage text not null check (storage in ('db','supabase')),
+  path text,
+  data bytea,
+  mime text not null,
+  bytes bigint not null,
+  sha256 text not null,
+  method text not null default '',
+  status text not null default 'pending' check (status in ('pending','ready','replaced','failed')),
+  uploaded_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  ready_at timestamptz
+);
+create index if not exists models_piece on models(piece_id, kind, status);
+
 insert into settings(key, value) values
   ('primary_commission_pct', '20'),
   ('resale_fee_pct', '8'),

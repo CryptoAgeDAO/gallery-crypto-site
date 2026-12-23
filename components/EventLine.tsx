@@ -12,6 +12,7 @@ export default function EventLine({ e, currency }: { e: LedgerEvent; currency: s
     case 'listed': text = <>Listed for {money(d.price_cents, currency)} by <span className="mono">{d.by}</span></>; break;
     case 'unlisted': text = <>Listing withdrawn by <span className="mono">{d.by}</span></>; break;
     case 'sold': text = <>Sold for <b>{money(d.price_cents, currency)}</b> · <span className="mono">{d.from}</span> → <span className="mono">{d.to}</span></>; break;
+    case 'model_added': text = <>3D model added by <span className="mono">{d.by}</span>{d.method ? ` (${d.method === 'object-capture' ? 'photogrammetry' : d.method === 'ai' ? 'AI from photos' : d.method})` : ''} · <span className="mono faint">{String(d.glb_sha256).slice(0, 12)}</span></>; break;
     case 'edited': {
       const labels: Record<string, string> = { title: 'title', maker: 'maker', era: 'era', year_from: 'year', year_to: 'year', description: 'description', condition: 'condition', measurements: 'measurements', provenance: 'provenance', category: 'category' };
       const parts = [...new Set(Object.keys(d.changes ?? {}).map((k) => labels[k] ?? k))];

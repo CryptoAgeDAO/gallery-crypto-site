@@ -22,7 +22,7 @@ export default function PieceGrid({ items, currency = 'usd', feature = true }: {
           <Link key={p.id} href={`/p/${p.id}`} className={`tile${big ? ` big ${side}` : ''}${p.alt_img ? ' has-alt' : ''}`}>
             {p.cover && <img className="a" src={imgUrl(p.cover)} alt={p.title} loading={i < 8 ? 'eager' : 'lazy'} />}
             {p.alt_img && <img className="b" src={imgUrl(p.alt_img)} alt="" loading="lazy" />}
-            <span className={`tag${p.listing_id ? ' live' : ''}`}>{tag}{p.is_demo ? ' · Demo' : ''}</span>
+            <span className={`tag${p.listing_id ? ' live' : ''}`}>{tag}{p.has_3d ? ' · 3D' : ''}{p.is_demo ? ' · Demo' : ''}</span>
             <span className="cap">
               <span className="t">{p.title}</span>
               <span className="p">
