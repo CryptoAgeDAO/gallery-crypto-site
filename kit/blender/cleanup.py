@@ -35,6 +35,8 @@ def args():
     p.add_argument('--out', required=True)
     p.add_argument('--height-cm', type=float, default=0)
     p.add_argument('--faces', type=int, default=150_000)
+    p.add_argument('--texture-px', type=int, default=2048)
+    p.add_argument('--max-mb', type=float, default=45)
     p.add_argument('--keep-ratio', type=float, default=0.02)
     p.add_argument('--poster-size', default='1600x2000')
     p.add_argument('--samples', type=int, default=48)
@@ -165,6 +167,18 @@ def decimate(obj, target):
     return tris(obj)
 
 
+def shrink_textures(max_px):
+    """Scans come with 8K textures; 2K looks the same on a phone and keeps the file small (free storage tiers)."""
+    n = 0
+    for img in bpy.data.images:
+        w, h = img.size
+        if max(w, h) > max_px:
+            k = max_px / max(w, h)
+            img.scale(max(1, int(w * k)), max(1, int(h * k)))
+            n += 1
+    return n
+
+
 def ensure_material(obj):
     if not obj.data.materials:
         mat = bpy.data.materials.new('piece')
@@ -261,13 +275,23 @@ def main():
     islands, removed = remove_fragments(obj, a.keep_ratio)
     dims = stand_on_floor(obj, a.height_cm)
     faces_out = decimate(obj, a.faces)
+    shrink_textures(a.texture_px)
     ensure_material(obj)
     files = export(obj, a.out, not a.no_usdz)
+    # Stay under the storage limit (Supabase's free plan takes files up to 50 MB): halve and retry if needed.
+    for _ in range(3):
+        if os.path.getsize(files['glb']) <= a.max_mb * 2 ** 20:
+            break
+        faces_out = decimate(obj, faces_out // 2)
+        shrink_textures(a.texture_px // 2)
+        a.texture_px //= 2
+        files = export(obj, a.out, not a.no_usdz)
     if not a.no_poster:
         files['poster'] = poster(obj, a.poster_size, a.out, a.samples)
     print('GC_RESULT ' + json.dumps({
         'faces_in': faces_in, 'faces_out': faces_out, 'parts': islands, 'removed_fragments': removed,
         'size_cm': [round(d * 100, 1) for d in dims], 'files': files,
+        'glb_mb': round(os.path.getsize(files['glb']) / 2 ** 20, 1),
     }))
 
 

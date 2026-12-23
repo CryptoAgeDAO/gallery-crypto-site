@@ -6,7 +6,7 @@ iPhone で撮った写真や動画をフォルダに入れるだけで、Mac が
 2. **色と明るさの補正**：全部の写真を同じ設定でそろえて補正します（3Dの表面にムラが出ないように）
 3. **3D化**
    - **品質優先**：写真が20枚以上あれば、Mac 本体だけで実物どおりの3Dを作ります（Apple Object Capture）
-   - **手軽さ優先**：写真が少ないときは、Tripo AI が数枚の写真から3Dを作ります（Tripo のキーが必要）
+   - 写真が20枚に足りないときは、もう1周撮るよう案内して止まります（無料のまま）。有料の Tripo AI を自分で有効にした場合だけ、数枚の写真から3Dを作ります
 4. **Blender で自動修正**：机や床の切れ端・ノイズを消し、床に立たせて中央に置き、Webで軽く表示できる大きさに整えます。サイトの背景色に合わせたポスター画像も作ります
 5. **販売用の写真**：Adobe Photoshop が入っていれば Photoshop で自動補正と背景の切り抜きをします。入っていなければ Apple の切り抜き機能を使います
 6. **サイトへのアップロード**：作品ページに3Dが表示され、iPhone では「View in your space」で実物大のARになります。3Dのファイルの指紋（ハッシュ）は、作品の記録に書き込まれます
@@ -17,8 +17,20 @@ iPhone で撮った写真や動画をフォルダに入れるだけで、Mac が
 
 - Apple 製チップ（M1 以降）の Mac、macOS 13 以上（背景の切り抜きは macOS 14 以上）
 - iPhone
-- （任意）Adobe Photoshop：販売用写真の仕上げに使います
-- （任意）Tripo AI の API キー：写真が数枚しかないときの3D化に使います
+- （任意）Adobe Photoshop：すでに入っていれば販売用写真の仕上げに使います。なければ Apple の無料の切り抜きを使います
+- （任意・有料）Tripo AI の API キー：入れなければ使いません
+
+## 費用：基本無料
+
+| 使うもの | 費用 |
+|---|---|
+| Apple Object Capture（3D化）・Vision（切り抜き） | 無料（Mac に入っています） |
+| Blender・ffmpeg・Python・OpenCV | 無料 |
+| iCloud Drive | 無料枠（5GB）で足ります。動画は処理が終わったら `done` から消して構いません |
+| Supabase Storage（3Dファイルの置き場） | 無料プランの範囲。キットは1ファイル45MB以下に自動で抑えます（無料プランの上限は1ファイル50MB）。テクスチャは2048px、面は15万までに整えるので、1点あたりおよそ5〜20MBです |
+| Vercel（サイト） | 無料プランのまま |
+| Adobe Photoshop | 持っている場合だけ使います。新しく契約する必要はありません |
+| Tripo AI | 有料。`gc3d setup` でキーを入れたときだけ使います |
 
 ## インストール（最初の1回だけ）
 
@@ -58,7 +70,7 @@ iCloud Drive の **GalleryCrypto3D › inbox** の中に、作品番号の名前
 
 ```
 gc3d run ~/Desktop/GC-000012              # 1つのフォルダを今すぐ処理
-gc3d run ~/Desktop/GC-000012 --mode quick # Tripo AI で作る
+gc3d run ~/Desktop/GC-000012 --mode quick # Tripo AI で作る（有料・キーを入れた場合のみ）
 gc3d run ~/Desktop/GC-000012 --detail full --no-upload   # 最高品質で作り、送らずに確認だけ
 gc3d doctor                               # 必要なものがそろっているか確認
 gc3d setup                                # キーの入れ直し
@@ -68,6 +80,7 @@ gc3d setup                                # キーの入れ直し
 
 | 症状 | 対処 |
 |---|---|
+| `Only N sharp pictures; the free on-Mac method needs at least 20` | もう1周ゆっくり撮るか、30秒の動画を同じフォルダに足してください |
 | `Object Capture did not produce a model` | 写真の重なりが足りていません。ゆっくりもう1周撮ってください |
 | 3Dに台の一部が残る | 台の色を作品と違う色にすると消えやすくなります |
 | ARで大きさが違う | フォルダ名に高さを入れてください（例：`72cm`）。iPhone の HEIC 写真なら、高さの指定は要りません |

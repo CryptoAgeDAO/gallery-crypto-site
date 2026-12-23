@@ -7,7 +7,7 @@ Drop iPhone photos or a walk-around video of a piece into a folder named after t
   1. pulls the sharpest frames out of videos, drops blurred photos
   2. corrects colour and exposure the same way across every picture
   3. builds the 3D model: Apple Object Capture on this Mac (20+ pictures, real detail),
-     or Tripo AI from a few photos (quick, needs a Tripo key)
+     (free). Tripo AI from a few photos is an opt-in paid extra, off unless you turn it on
   4. cleans the model up in Blender (stray bits removed, on the floor, web size, poster render)
   5. makes listing photos: Adobe Photoshop if installed (auto tone, remove background),
      otherwise Apple's cut-out, on the gallery's bone colour
@@ -21,7 +21,7 @@ Commands:
 
 Options for run:
   --piece GC-000012   which piece (default: read from the folder name)
-  --mode auto|quality|quick          (default auto: quality with 20+ usable pictures, otherwise quick)
+  --mode auto|quality|quick          (default auto: the free on-Mac method; quick = Tripo AI, paid, opt-in)
   --height-cm 72      real height, for AI models that have no real scale (or put "72cm" in the folder name)
   --detail medium     Object Capture detail: reduced, medium, full
   --no-upload         build everything but don't send it
@@ -199,10 +199,13 @@ def setup():
     store_secret('kit', key)
     me = api('GET', '/api/kit/me')
     print(f'Connected as {me.get("shop") or me["handle"]} ({me["role"]}). {len(me["pieces"])} pieces you can add 3D to.')
-    t = input('Tripo API key for quick 3D from a few photos (optional, Enter to skip): ').strip()
+    print('The kit uses only free tools: Object Capture on this Mac, Blender, ffmpeg, and Photoshop only if you already have it.')
+    t = input('Optional, paid: Tripo API key for 3D from just a few photos (Enter to skip and stay free): ').strip()
     if t:
         store_secret('tripo', t)
-        print('Tripo key saved in your Keychain.')
+        c['allow_paid'] = True
+        save_conf(c)
+        print('Tripo key saved. It is used only when a folder has fewer than 20 usable pictures.')
 
 
 # ---- pictures -------------------------------------------------------------------
@@ -541,7 +544,15 @@ def process(folder: Path, a) -> str | None:
 
     mode = 'given' if given else a.mode
     if mode == 'auto':
-        mode = 'quality' if len(corrected) >= 20 and capture_bin() else 'quick'
+        paid_ok = load_conf().get('allow_paid') and secret('tripo')
+        if len(corrected) >= 20 or not paid_ok:
+            if len(corrected) < 20:
+                raise KitError(f'Only {len(corrected)} sharp pictures; the free on-Mac method needs at least 20. '
+                               'Shoot another slow lap around the piece (or a 30-second video) and add it to the folder.')
+            mode = 'quality'
+        else:
+            mode = 'quick'
+            say('  Fewer than 20 pictures: using Tripo AI (paid, turned on in setup).')
     out.mkdir(parents=True, exist_ok=True)
     if mode == 'given':
         say(f'Using the 3D file {given.name}')

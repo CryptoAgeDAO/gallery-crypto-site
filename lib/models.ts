@@ -10,8 +10,8 @@ import type { User } from './auth';
 // are kept in the database instead.
 
 export const KINDS = {
-  glb: { mime: 'model/gltf-binary', max: 150 * 2 ** 20 },
-  usdz: { mime: 'model/vnd.usdz+zip', max: 150 * 2 ** 20 },
+  glb: { mime: 'model/gltf-binary', max: 50 * 2 ** 20 },   // Supabase free plan: 50 MB per file
+  usdz: { mime: 'model/vnd.usdz+zip', max: 50 * 2 ** 20 },
   poster: { mime: 'image/jpeg', max: 10 * 2 ** 20 },
   turntable: { mime: 'video/mp4', max: 60 * 2 ** 20 },
 } as const;
