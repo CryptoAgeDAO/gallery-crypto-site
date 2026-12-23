@@ -1,3 +1,4 @@
+import { imgUrl } from '@/lib/format';
 import { notFound } from 'next/navigation';
 import Notices from '@/components/Notices';
 import { requireRole } from '@/lib/auth';
@@ -19,7 +20,7 @@ export default async function Review({ params, searchParams }: { params: { id: s
     <section className="section">
       <div className="wrap two">
         <div className="stack">
-          {images.map((i) => <img key={i.id} src={`/api/img/${i.id}`} alt="" style={{ border: '1px solid var(--line)' }} />)}
+          {images.map((i) => <img key={i.id} src={imgUrl(i.id)} alt="" style={{ border: '1px solid var(--line)' }} />)}
         </div>
         <div className="stack" style={{ gap: 20, alignContent: 'start' }}>
           <span className="label">{CATEGORY_LABEL[p.category]} · {p.id} · from {p.dealer_shop}</span>

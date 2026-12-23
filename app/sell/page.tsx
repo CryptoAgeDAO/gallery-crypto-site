@@ -1,3 +1,4 @@
+import { imgUrl } from '@/lib/format';
 import Link from 'next/link';
 import Notices from '@/components/Notices';
 import { requireUser } from '@/lib/auth';
@@ -65,7 +66,7 @@ export default async function Sell({ searchParams }: { searchParams: { ok?: stri
             const offers = byPiece.get(p.id) ?? [];
             return (
               <div key={p.id} className="sell-row">
-                <Link href={`/p/${p.id}`}>{p.cover ? <img src={`/api/img/${p.cover}`} alt="" /> : <span className="ph" />}</Link>
+                <Link href={`/p/${p.id}`}>{p.cover ? <img src={imgUrl(p.cover)} alt="" /> : <span className="ph" />}</Link>
                 <div className="stack" style={{ gap: 4, minWidth: 0 }}>
                   <Link href={`/p/${p.id}`}><strong>{p.title}</strong></Link>
                   <span className="mono small muted">

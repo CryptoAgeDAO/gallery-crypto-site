@@ -1,3 +1,4 @@
+import { imgUrl } from '@/lib/format';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import LineChart from '@/components/LineChart';
@@ -44,7 +45,7 @@ export default async function PiecePage({ params, searchParams }: { params: { id
         <div className="stage" tabIndex={0} aria-label={`${images.length} photo${images.length === 1 ? '' : 's'} of ${p.title}`}>
           {images.length === 0 && <div className="shot" />}
           {images.map((i, n) => (
-            <div key={i.id} className="shot"><img src={`/api/img/${i.id}`} alt={n === 0 ? p.title : ''} loading={n === 0 ? 'eager' : 'lazy'} /></div>
+            <div key={i.id} className="shot"><img src={imgUrl(i.id)} alt={n === 0 ? p.title : ''} loading={n === 0 ? 'eager' : 'lazy'} /></div>
           ))}
         </div>
         {images.length > 1 && <span className="stage-n">{images.length} photos · scroll sideways</span>}

@@ -1,3 +1,4 @@
+import { imgUrl } from '@/lib/format';
 import Link from 'next/link';
 import type { PieceCard } from '@/lib/market';
 import { money, pct } from '@/lib/format';
@@ -19,8 +20,8 @@ export default function PieceGrid({ items, currency = 'usd', feature = true }: {
         const tag = p.listing_id ? 'For sale' : p.sales ? 'Owner holds' : 'Not for sale';
         return (
           <Link key={p.id} href={`/p/${p.id}`} className={`tile${big ? ` big ${side}` : ''}${p.alt_img ? ' has-alt' : ''}`}>
-            {p.cover && <img className="a" src={`/api/img/${p.cover}`} alt={p.title} loading={i < 8 ? 'eager' : 'lazy'} />}
-            {p.alt_img && <img className="b" src={`/api/img/${p.alt_img}`} alt="" loading="lazy" />}
+            {p.cover && <img className="a" src={imgUrl(p.cover)} alt={p.title} loading={i < 8 ? 'eager' : 'lazy'} />}
+            {p.alt_img && <img className="b" src={imgUrl(p.alt_img)} alt="" loading="lazy" />}
             <span className={`tag${p.listing_id ? ' live' : ''}`}>{tag}{p.is_demo ? ' · Demo' : ''}</span>
             <span className="cap">
               <span className="t">{p.title}</span>

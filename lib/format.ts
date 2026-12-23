@@ -29,3 +29,7 @@ export function parseMoney(input: FormDataEntryValue | null): number {
   const n = Number(String(input ?? '').replace(/[^0-9.]/g, ''));
   return Math.round(n * 100);
 }
+
+// Image URLs are cached forever; bump IMG_V when stored pictures are redrawn in place.
+const IMG_V = 2;
+export const imgUrl = (id: string) => `/api/img/${id}?v=${IMG_V}`;

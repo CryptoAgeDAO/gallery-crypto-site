@@ -1,4 +1,5 @@
 'use client';
+import { imgUrl } from '@/lib/format';
 import { useRef, useState } from 'react';
 
 // Shrink photos in the browser (longest side 2000 px, JPEG ~0.88) so uploads stay fast on a phone.
@@ -66,7 +67,7 @@ export default function PieceForm({
         <div className="photo-grid">
           {kept.map((i) => (
             <div key={i.id} className={`ph ${cover === i.id ? 'cover' : ''}`}>
-              <img src={`/api/img/${i.id}`} alt="" />
+              <img src={imgUrl(i.id)} alt="" />
               <div className="ph-actions">
                 {cover !== i.id && <button type="button" onClick={() => setCover(i.id)}>Cover</button>}
                 <button type="button" onClick={() => setRemoved((r) => [...r, i.id])}>Remove</button>

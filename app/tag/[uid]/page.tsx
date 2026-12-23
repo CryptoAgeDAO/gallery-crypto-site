@@ -1,3 +1,4 @@
+import { imgUrl } from '@/lib/format';
 import Link from 'next/link';
 import { one, q, setting } from '@/lib/db';
 import { currentUser, readToken } from '@/lib/auth';
@@ -73,7 +74,7 @@ export default async function TagPage({ params, searchParams }: { params: { uid:
     <section className="section">
       <div className="wrap stack" style={{ maxWidth: 560, gap: 20 }}>
         <div className="notice ok"><b>Genuine.</b> This tag belongs to {piece.id}. Checked just now · tap no. {live.n}</div>
-        {piece.cover && <img src={`/api/img/${piece.cover}`} alt={piece.title} style={{ border: '1px solid var(--line)', aspectRatio: '4/5', objectFit: 'cover' }} />}
+        {piece.cover && <img src={imgUrl(piece.cover)} alt={piece.title} style={{ border: '1px solid var(--line)', aspectRatio: '4/5', objectFit: 'cover' }} />}
         <span className="label">{piece.id}</span>
         <h1 className="h2">{piece.title}</h1>
         <dl className="dl">
