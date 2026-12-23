@@ -164,6 +164,25 @@ update invites set role = 'dealer' where role <> 'dealer';
 alter table invites drop constraint if exists invites_role_check;
 alter table invites add constraint invites_role_check check (role = 'dealer');
 
+-- Offers: anyone signed in can bid on any piece, on sale or not. An open offer stays on the
+-- piece when it changes hands, so the new owner sees the standing bids.
+create table if not exists offers (
+  id uuid primary key default gen_random_uuid(),
+  piece_id text not null references pieces(id),
+  buyer_id uuid not null references users(id),
+  amount_cents bigint not null check (amount_cents >= 100),
+  note text not null default '',
+  status text not null default 'open'
+    check (status in ('open','accepted','declined','withdrawn','lapsed','closed','paid')),
+  order_id uuid,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '30 days'),
+  decided_at timestamptz
+);
+create unique index if not exists offers_one_live on offers(piece_id, buyer_id) where status in ('open','accepted');
+create index if not exists offers_open on offers(piece_id, amount_cents desc) where status = 'open';
+alter table listings add column if not exists offer_id uuid;
+
 insert into settings(key, value) values
   ('primary_commission_pct', '20'),
   ('resale_fee_pct', '8'),

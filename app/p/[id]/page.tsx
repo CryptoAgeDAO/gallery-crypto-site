@@ -6,7 +6,8 @@ import { getPiece } from '@/lib/market';
 import { currentUser } from '@/lib/auth';
 import { setting } from '@/lib/db';
 import { CATEGORY_LABEL, date, money, pct } from '@/lib/format';
-import { buyAction, listAction, tagAction, unlistAction } from '@/app/actions';
+import { buyAction, decideOfferAction, listAction, makeOfferAction, payOfferAction, tagAction, unlistAction, withdrawOfferAction } from '@/app/actions';
+import { myOfferOn, offersOnPiece } from '@/lib/offers';
 import { releaseExpiredHolds } from '@/lib/trade';
 import EventLine from '@/components/EventLine';
 
@@ -25,6 +26,12 @@ export default async function PiecePage({ params, searchParams }: { params: { id
   const canSee = p.status === 'approved' || user?.role === 'admin' || user?.id === p.dealer_id;
   if (!canSee) notFound();
   const isOwner = user?.id === p.owner_id;
+  const [offers, mine] = await Promise.all([
+    offersOnPiece(p.id),
+    user && !isOwner ? myOfferOn(p.id, user.id) : Promise.resolve(null),
+  ]);
+  const best = offers[0];
+  const forOffer = listing?.offer_id != null;
   const last = sales.at(-1);
   const prev = sales.at(-2);
   const ch = last && prev ? last.price_cents / prev.price_cents - 1 : null;
@@ -69,7 +76,9 @@ export default async function PiecePage({ params, searchParams }: { params: { id
                       <button className="btn" style={{ width: '100%' }}>{user ? 'Buy now' : 'Sign in to buy'}</button>
                     </form>
                   ) : (
-                    <p className="small muted">Someone is paying for this piece right now. If they don’t finish within 30 minutes, it comes back on sale.</p>
+                    forOffer
+                      ? <p className="small muted">Held for a buyer whose offer the owner accepted.</p>
+                      : <p className="small muted">Someone is paying for this piece right now. If they don’t finish within 30 minutes, it comes back on sale.</p>
                   )}
                   <p className="small faint" style={{ margin: 0 }}>Card or Apple Pay. Ownership moves to you in the record the moment payment clears.</p>
                 </>
@@ -88,6 +97,68 @@ export default async function PiecePage({ params, searchParams }: { params: { id
                 </>
               )}
             </div>
+
+            {p.status === 'approved' && (
+              <div className="price-box offers">
+                <div className="row between">
+                  <span className="label">Offers</span>
+                  <span className="small muted">{offers.length ? `${offers.length} open` : 'None yet'}</span>
+                </div>
+                <div className="row between">
+                  <span className="muted small">Best offer</span>
+                  <span className="mono">{best ? money(best.amount_cents, currency) : '—'}</span>
+                </div>
+
+                {isOwner ? (
+                  offers.length > 0 && (
+                    <div className="offer-list">
+                      {offers.map((f) => (
+                        <div key={f.id} className="offer-row">
+                          <div className="stack" style={{ gap: 2, minWidth: 0 }}>
+                            <span className="mono">{money(f.amount_cents, currency)} <span className="muted">· {f.buyer}</span></span>
+                            {f.note && <span className="small muted">“{f.note}”</span>}
+                          </div>
+                          <form action={decideOfferAction} className="row" style={{ gap: 6 }}>
+                            <input type="hidden" name="offer" value={f.id} />
+                            <input type="hidden" name="piece" value={p.id} />
+                            <button className="btn sm" name="decision" value="accept">Accept</button>
+                            <button className="btn ghost sm" name="decision" value="decline">Decline</button>
+                          </form>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                ) : mine?.status === 'accepted' ? (
+                  <form action={payOfferAction} className="stack" style={{ gap: 8 }}>
+                    <div className="notice ok">The owner accepted your offer of {money(mine.amount_cents, currency)}. It is held for you for 24 hours.</div>
+                    <input type="hidden" name="order" value={mine.order_id ?? ''} />
+                    <button className="btn" style={{ width: '100%' }}>Pay {money(mine.amount_cents, currency)}</button>
+                  </form>
+                ) : user ? (
+                  <>
+                    {mine && (
+                      <form action={withdrawOfferAction} className="row between small">
+                        <span>Your offer: <span className="mono">{money(mine.amount_cents, currency)}</span></span>
+                        <input type="hidden" name="offer" value={mine.id} />
+                        <input type="hidden" name="piece" value={p.id} />
+                        <button className="btn ghost sm">Withdraw</button>
+                      </form>
+                    )}
+                    <form action={makeOfferAction} className="stack" style={{ gap: 8 }}>
+                      <input type="hidden" name="piece" value={p.id} />
+                      <div className="row" style={{ alignItems: 'stretch' }}>
+                        <input id="offer-amount" name="amount" inputMode="decimal" required placeholder={`Your offer (${currency.toUpperCase()})`} style={{ flex: 1, minWidth: 140 }} />
+                        <button className="btn ghost">{mine ? 'Change offer' : 'Make an offer'}</button>
+                      </div>
+                      <input id="offer-note" name="note" maxLength={280} placeholder="Note to the owner (optional)" />
+                      <span className="small faint">{listing ? 'Offer below the asking price. ' : 'Not for sale, but the owner sees every offer. '}Offers stay open 30 days, and stay on the piece if it changes hands.</span>
+                    </form>
+                  </>
+                ) : (
+                  <Link href={`/login?next=/p/${p.id}`} className="small">Sign in to make an offer →</Link>
+                )}
+              </div>
+            )}
 
             <dl className="dl">
               <dt>Owner</dt><dd className="mono">{p.owner_handle}{isOwner && <span className="muted"> (you)</span>}</dd>

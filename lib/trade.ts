@@ -28,12 +28,18 @@ export function splitFor(kind: 'primary' | 'resale', price: number, f: { primary
 // Put lapsed checkout holds back on the market.
 export async function releaseExpiredHolds() {
   await tx(async (db) => {
-    const lapsed = await db.q<{ id: string }>(
-      "select id from listings where status = 'reserved' and reserved_until < now() for update",
+    const lapsed = await db.q<{ id: string; offer_id: string | null }>(
+      "select id, offer_id from listings where status = 'reserved' and reserved_until < now() for update",
     );
     for (const l of lapsed) {
       await db.q("update orders set status = 'cancelled' where listing_id = $1 and status = 'pending'", [l.id]);
-      await db.q("update listings set status = 'active', reserved_until = null where id = $1", [l.id]);
+      if (l.offer_id) {
+        // An accepted offer that was never paid: the reservation ends and the piece is simply not for sale.
+        await db.q("update listings set status = 'cancelled', closed_at = now(), reserved_until = null where id = $1", [l.id]);
+        await db.q("update offers set status = 'lapsed' where id = $1 and status = 'accepted'", [l.offer_id]);
+      } else {
+        await db.q("update listings set status = 'active', reserved_until = null where id = $1", [l.id]);
+      }
     }
   });
 }
@@ -76,6 +82,8 @@ async function completeOrderTx(orderId: string, paymentRef: string) {
     if (!o) throw new Error('order not found');
     if (o.status === 'paid') return { already: true, pieceId: o.piece_id };
     if (o.status === 'cancelled') {
+      const lapsedOffer = (await db.q<any>('select offer_id from listings where id = $1', [o.listing_id]))[0]?.offer_id;
+      if (lapsedOffer) throw new Error('order was cancelled: the accepted offer lapsed before payment; refund needed');
       // Paid after the hold lapsed: honour it only if nobody else bought the piece meanwhile.
       const l = (await db.q<any>('select * from listings where id = $1 for update', [o.listing_id]))[0];
       if (!l || l.status === 'sold') throw new Error('order was cancelled and the piece sold to someone else; refund needed');
@@ -93,7 +101,11 @@ async function completeOrderTx(orderId: string, paymentRef: string) {
     if (o.royalty_cents > 0) {
       await db.q("insert into payouts(order_id, user_id, kind, amount_cents) values ($1,$2,'royalty',$3)", [o.id, piece.dealer_id, o.royalty_cents]);
     }
+    const viaOffer = (await db.q("update offers set status = 'paid' where order_id = $1 returning id", [o.id])).length > 0;
+    // The buyer's own other bid on this piece is done; everyone else's stays as a standing bid to the new owner.
+    await db.q("update offers set status = 'closed', decided_at = now() where piece_id = $1 and buyer_id = $2 and status = 'open'", [o.piece_id, o.buyer_id]);
     await appendEvent(db, o.piece_id, 'sold', {
+      ...(viaOffer ? { via: 'offer' } : {}),
       kind: o.kind,
       price_cents: o.price_cents,
       from: seller[0].handle,

@@ -13,11 +13,17 @@ import { checkoutUrl, demoPayments } from '@/lib/pay';
 import { parseMoney } from '@/lib/format';
 import { seedDemo } from '@/lib/demo';
 import { notifyInvite } from '@/lib/notify';
+import { acceptOffer, declineOffer, makeOffer, withdrawOffer } from '@/lib/offers';
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 function back(path: string, msg: string, key = 'err'): never {
   const sep = path.includes('?') ? '&' : '?';
   redirect(`${path}${sep}${key}=${encodeURIComponent(msg)}`);
+}
+// Where a form on several pages should send the person back to.
+function returnTo(f: FormData, fallback: string) {
+  const b = str(f, 'back');
+  return b === '/sell' ? '/sell' : fallback;
 }
 function safeNext(n: string) {
   return n.startsWith('/') && !n.startsWith('//') ? n : '/me';
@@ -252,10 +258,10 @@ export async function listAction(f: FormData) {
   try {
     await listForResale(pieceId, user, parseMoney(f.get('price')));
   } catch (e) {
-    back(`/p/${pieceId}`, (e as Error).message);
+    back(returnTo(f, `/p/${pieceId}`), (e as Error).message);
   }
   revalidatePath('/');
-  redirect(`/p/${pieceId}?ok=Listed.`);
+  back(returnTo(f, `/p/${pieceId}`), `${pieceId} is listed for sale.`, 'ok');
 }
 
 export async function unlistAction(f: FormData) {
@@ -264,12 +270,66 @@ export async function unlistAction(f: FormData) {
   try {
     await cancelListing(pieceId, user);
   } catch (e) {
-    back(`/p/${pieceId}`, (e as Error).message);
+    back(returnTo(f, `/p/${pieceId}`), (e as Error).message);
   }
   revalidatePath('/');
-  redirect(`/p/${pieceId}?ok=Listing%20withdrawn.`);
+  back(returnTo(f, `/p/${pieceId}`), `${pieceId}: listing withdrawn.`, 'ok');
 }
 
 export async function whoami() {
   return currentUser();
+}
+
+// ---- Offers ----------------------------------------------------------------
+
+export async function makeOfferAction(f: FormData) {
+  const pieceId = str(f, 'piece');
+  const user = await requireUser(`/p/${pieceId}`);
+  try {
+    await makeOffer(pieceId, user, parseMoney(f.get('amount')), str(f, 'note'));
+  } catch (e) {
+    back(`/p/${pieceId}`, (e as Error).message);
+  }
+  revalidatePath('/');
+  back(`/p/${pieceId}`, 'Offer sent. The owner has been told.', 'ok');
+}
+
+export async function withdrawOfferAction(f: FormData) {
+  const user = await requireUser('/sell');
+  const to = returnTo(f, `/p/${str(f, 'piece')}`);
+  try {
+    await withdrawOffer(str(f, 'offer'), user);
+  } catch (e) {
+    back(to, (e as Error).message);
+  }
+  revalidatePath('/');
+  back(to, 'Offer withdrawn.', 'ok');
+}
+
+export async function decideOfferAction(f: FormData) {
+  const user = await requireUser('/sell');
+  const to = returnTo(f, `/p/${str(f, 'piece')}`);
+  const accept = str(f, 'decision') === 'accept';
+  try {
+    if (accept) await acceptOffer(str(f, 'offer'), user);
+    else await declineOffer(str(f, 'offer'), user);
+  } catch (e) {
+    back(to, (e as Error).message);
+  }
+  revalidatePath('/');
+  back(to, accept ? 'Offer accepted. The piece is held for the buyer for 24 hours while they pay.' : 'Offer declined.', 'ok');
+}
+
+export async function payOfferAction(f: FormData) {
+  const user = await requireUser('/sell');
+  const id = str(f, 'order');
+  const o = await one<any>(
+    `select o.*, p.title from orders o join pieces p on p.id = o.piece_id
+       join listings l on l.id = o.listing_id
+      where o.id = $1 and o.buyer_id = $2 and o.status = 'pending' and l.status = 'reserved' and l.reserved_until > now()`,
+    [id, user.id],
+  );
+  if (!o) back('/sell', 'This accepted offer has expired.');
+  const url = await checkoutUrl({ orderId: o.id, pieceId: o.piece_id, title: o.title, price: Number(o.price_cents), email: user.email });
+  redirect(url);
 }

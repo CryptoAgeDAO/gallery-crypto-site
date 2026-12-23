@@ -13,8 +13,9 @@ export function pct(v: number | null | undefined, digits = 1): string {
   return (v > 0 ? '+' : '') + s + '%';
 }
 
-export function date(d: Date | string): string {
+export function date(d: Date | string, withTime = false): string {
   const x = typeof d === 'string' ? new Date(d) : d;
+  if (withTime) return x.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short' });
   return x.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 

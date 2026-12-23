@@ -61,3 +61,32 @@ export const notifySold = (orderId: string) => safe(async () => {
     ]);
   }
 });
+
+export const notifyOffer = (offerId: string) => safe(async () => {
+  const f = await one<any>(
+    `select f.*, p.title, o.email as owner_email, b.handle as buyer from offers f join pieces p on p.id = f.piece_id
+       join users o on o.id = p.owner_id join users b on b.id = f.buyer_id where f.id = $1`, [offerId]);
+  if (!f) return;
+  const cur = await setting<string>('currency', 'usd');
+  await sendMail(f.owner_email, `New offer: ${money(f.amount_cents, cur)} for ${f.title}`, [
+    `${f.buyer} offered ${money(f.amount_cents, cur)} for ${f.title} (${f.piece_id}).`,
+    ...(f.note ? ['', `“${f.note}”`] : []),
+    '', `Accept or decline: ${siteUrl()}/sell`,
+  ]);
+});
+
+export const notifyOfferDecision = (offerId: string) => safe(async () => {
+  const f = await one<any>(
+    `select f.*, p.title, b.email as buyer_email from offers f join pieces p on p.id = f.piece_id
+       join users b on b.id = f.buyer_id where f.id = $1`, [offerId]);
+  if (!f) return;
+  const cur = await setting<string>('currency', 'usd');
+  const ok = f.status === 'accepted';
+  await sendMail(f.buyer_email, ok ? `Offer accepted: ${f.title}` : `Offer declined: ${f.title}`, ok ? [
+    `Your offer of ${money(f.amount_cents, cur)} for ${f.title} (${f.piece_id}) was accepted.`,
+    'The piece is held for you for 24 hours. Pay to complete the purchase:', '', `${siteUrl()}/sell`,
+  ] : [
+    `The owner declined your offer of ${money(f.amount_cents, cur)} for ${f.title} (${f.piece_id}).`,
+    'You can make a new offer at any time.', '', `${siteUrl()}/p/${f.piece_id}`,
+  ]);
+});

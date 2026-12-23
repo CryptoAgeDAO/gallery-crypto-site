@@ -20,6 +20,8 @@ export interface PieceCard {
   prev_price: number | null;
   sales: number;
   is_demo: boolean;
+  best_offer: number | null;
+  offer_count: number;
 }
 
 const CARD_SELECT = `
@@ -28,7 +30,9 @@ const CARD_SELECT = `
     d.shop as dealer_shop, d.handle as dealer_handle, o.handle as owner_handle,
     l.id::text as listing_id, l.price_cents as listing_price, l.kind as listing_kind,
     s1.price_cents as last_price, s2.price_cents as prev_price,
-    (select count(*) from orders x where x.piece_id = p.id and x.status = 'paid') as sales
+    (select count(*) from orders x where x.piece_id = p.id and x.status = 'paid') as sales,
+    (select max(amount_cents) from offers f where f.piece_id = p.id and f.status = 'open' and f.expires_at > now()) as best_offer,
+    (select count(*)::int from offers f where f.piece_id = p.id and f.status = 'open' and f.expires_at > now()) as offer_count
   from pieces p
   join users d on d.id = p.dealer_id
   join users o on o.id = p.owner_id
@@ -37,7 +41,7 @@ const CARD_SELECT = `
   left join lateral (select price_cents from orders where piece_id = p.id and status='paid' order by paid_at desc offset 1 limit 1) s2 on true
 `;
 
-export async function listPieces(opts: { category?: string; listedOnly?: boolean; sort?: string; ownerId?: string; dealer?: string; limit?: number } = {}) {
+export async function listPieces(opts: { category?: string; listedOnly?: boolean; state?: string; sort?: string; ownerId?: string; dealer?: string; limit?: number } = {}) {
   const where: string[] = ["p.status = 'approved'"];
   const params: unknown[] = [];
   if (opts.category && ['vintage', 'art', 'collab'].includes(opts.category)) {
@@ -52,7 +56,10 @@ export async function listPieces(opts: { category?: string; listedOnly?: boolean
     params.push(opts.dealer);
     where.push(`d.handle = $${params.length}`);
   }
-  if (opts.listedOnly) where.push('l.id is not null');
+  if (opts.listedOnly || opts.state === 'sale') where.push('l.id is not null');
+  if (opts.state === 'held') where.push('l.id is null');
+  if (opts.state === 'traded') where.push("exists (select 1 from orders x where x.piece_id = p.id and x.status = 'paid')");
+  if (opts.state === 'offers') where.push("exists (select 1 from offers f where f.piece_id = p.id and f.status = 'open' and f.expires_at > now())");
   const order =
     opts.sort === 'price_asc' ? 'coalesce(l.price_cents, s1.price_cents) asc nulls last'
     : opts.sort === 'price_desc' ? 'coalesce(l.price_cents, s1.price_cents) desc nulls last'

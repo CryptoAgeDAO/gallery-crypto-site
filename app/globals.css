@@ -183,3 +183,23 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--f
 .dealer-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .dealer-card { border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: grid; gap: 6px; background: var(--panel); scroll-margin-top: 90px; }
 .dealer-card:target { border-color: var(--fg); }
+
+.offer-list { display: grid; gap: 10px; border-top: 1px solid var(--line-2); padding-top: 12px; }
+.offer-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.sell-row { display: grid; grid-template-columns: 72px minmax(0,1fr) auto; gap: 16px; align-items: center; padding: 16px 0; border-top: 1px solid var(--line-2); }
+.sell-row img, .sell-row .ph { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; background: var(--panel); display: block; }
+.sell-row .acts { display: grid; gap: 8px; justify-items: end; }
+.sell-row .acts form { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.sell-row .acts input { width: 120px; }
+@media (max-width: 640px) {
+  .sell-row { grid-template-columns: 56px minmax(0,1fr); }
+  .sell-row img, .sell-row .ph { width: 56px; height: 56px; }
+  .sell-row .acts { grid-column: 1 / -1; justify-items: stretch; }
+  .sell-row .acts form { justify-content: stretch; }
+  .sell-row .acts input { flex: 1; width: auto; }
+}
+.card .bid { font: 400 12px/1.2 var(--mono); color: var(--muted); }
+.chip { border: 1px solid var(--line-2); border-radius: 999px; padding: 6px 12px; color: var(--muted); }
+.chip:hover { color: var(--fg); }
+.chip.on { color: var(--bg); background: var(--fg); border-color: var(--fg); }
+.card .badge { white-space: nowrap; flex-shrink: 0; }

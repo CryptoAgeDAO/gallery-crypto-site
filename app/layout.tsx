@@ -37,6 +37,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   {user.role === 'admin' && <Link href="/admin">Admin</Link>}
                   {user.role === 'dealer' && <Link href="/dealer">Dealer</Link>}
                   <Link href="/me">Collection</Link>
+                  <Link href="/sell">Sell &amp; offers</Link>
                   <span className="hide-s faint mono">{user.handle}</span>
                   <form action={logout}><button className="btn ghost sm">Sign out</button></form>
                 </>
