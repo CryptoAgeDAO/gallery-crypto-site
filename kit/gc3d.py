@@ -16,7 +16,8 @@ Drop iPhone photos or a walk-around video of a piece into a folder named after t
 Commands:
   gc3d setup                         connect the kit to the site (asks for the kit key)
   gc3d run <folder> [options]        process one folder now
-  gc3d watch                         process every finished folder in the inbox (used by the background agent)
+  gc3d watch                         process finished inbox folders and iPhone captures from the site (background agent)
+  gc3d jobs                          process iPhone captures waiting on the site, now
   gc3d doctor                        check that every tool is installed
 
 Options for run:
@@ -566,7 +567,7 @@ def process(folder: Path, a) -> str | None:
             src_dir.mkdir()
             for p in photos:
                 os.link(p, src_dir / p.name) if hasattr(os, 'link') else shutil.copy2(p, src_dir / p.name)
-        model = object_capture(src_dir, work / 'raw.usdz', a.detail, sequential=bool(videos))
+        model = object_capture(src_dir, work / 'raw.usdz', a.detail, sequential=bool(videos) or (folder / '.sequential').exists())
         method = 'object-capture'
         if heic_only and not height:
             height = 0  # Object Capture already gives real size from the iPhone's depth data
@@ -598,6 +599,50 @@ def settled(folder: Path, quiet_s: int = 45) -> bool:
     return newest and time.time() - newest > quiet_s
 
 
+def site_jobs(a):
+    """Captures shot on the iPhone page wait on the site; take them one by one, build, and report back."""
+    if not (load_conf().get('site') and secret('kit')):
+        return
+    try:
+        jobs = api('GET', '/api/kit/jobs')['jobs']
+    except Exception as e:
+        say(f'Could not check the site for iPhone captures: {e}')
+        return
+    for j in jobs:
+        try:
+            got = api('POST', f'/api/kit/jobs/{j["id"]}/claim')
+        except KitError:
+            continue  # another Mac took it
+        name = f'{got["piece"]}' + (f' {got["height_cm"]:g}cm' if got.get('height_cm') else '') + f' iphone-{j["id"][:8]}'
+        folder = INBOX / '_site' / name
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True)
+        if got.get('source') in ('camera', 'video'):
+            (folder / '.sequential').write_text('frames in walk-around order')
+        say(f'iPhone capture from {j["by"]}: {j["title"]} ({len(got["frames"])} pictures)')
+        c = load_conf()
+        for n in got['frames']:
+            req = urllib.request.Request(f'{c["site"]}/api/kit/jobs/{j["id"]}/frames/{n}', headers={'Authorization': f'Bearer {secret("kit")}'})
+            with urllib.request.urlopen(req, timeout=120) as r:
+                (folder / f'frame_{n:04d}.jpg').write_bytes(r.read())
+        stamp = time.strftime('%Y%m%d-%H%M')
+        a2 = argparse.Namespace(**{**vars(a), 'piece': got['piece'], 'height_cm': got.get('height_cm') or 0})
+        try:
+            url = process(folder, a2)
+            api('POST', f'/api/kit/jobs/{j["id"]}/report', {'ok': True, 'message': '3D model added', 'url': url})
+            notify('GALLERY CRYPTO 3D', f'{j["title"]} is live in 3D')
+            shutil.move(str(folder), DONE / f'{name} {stamp}')
+        except Exception as e:
+            say(f'Stopped: {e}')
+            (folder / 'ERROR.txt').write_text(f'{e}\n\n' + '\n'.join(LOG))
+            try:
+                api('POST', f'/api/kit/jobs/{j["id"]}/report', {'ok': False, 'message': str(e)[:400]})
+            except Exception:
+                pass
+            notify('GALLERY CRYPTO 3D', f'{j["title"]}: {e}'[:200])
+            shutil.move(str(folder), FAILED / f'{name} {stamp}')
+
+
 def watch(a):
     lock = HOME / '.running'
     if lock.exists() and time.time() - lock.stat().st_mtime < 3 * 3600:
@@ -617,6 +662,7 @@ def watch(a):
                 (d / 'ERROR.txt').write_text(f'{e}\n\n' + '\n'.join(LOG))
                 notify('GALLERY CRYPTO 3D', f'{d.name}: {e}'[:200])
                 shutil.move(str(d), FAILED / f'{d.name} {stamp}')
+        site_jobs(a)
     finally:
         lock.unlink(missing_ok=True)
 
@@ -626,7 +672,7 @@ def main():
     sub = p.add_subparsers(dest='cmd', required=True)
     sub.add_parser('setup')
     sub.add_parser('doctor')
-    for name in ('run', 'watch'):
+    for name in ('run', 'watch', 'jobs'):
         s = sub.add_parser(name)
         if name == 'run':
             s.add_argument('folder')
@@ -648,6 +694,8 @@ def main():
             sys.exit(0 if doctor() else 1)
         elif a.cmd == 'run':
             process(Path(a.folder).expanduser(), a)
+        elif a.cmd == 'jobs':
+            site_jobs(a)
         else:
             watch(a)
     except KitError as e:

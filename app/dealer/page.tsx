@@ -35,7 +35,10 @@ export default async function Dealer({ searchParams }: { searchParams: { ok?: st
       <div className="wrap stack" style={{ gap: 28 }}>
         <div className="row between">
           <div><span className="label">Dealer</span><h1 className="h2">{user.shop || user.name || user.handle}</h1></div>
-          <Link href="/dealer/new" className="btn">Register a piece</Link>
+          <div className="row" style={{ gap: 8 }}>
+            <Link href="/capture" className="btn ghost">Shoot 3D with iPhone</Link>
+            <Link href="/dealer/new" className="btn">Register a piece</Link>
+          </div>
         </div>
         <Notices ok={searchParams.ok} />
         <div className="stats">
@@ -69,8 +72,9 @@ export default async function Dealer({ searchParams }: { searchParams: { ok?: st
         <div className="stack kit" style={{ gap: 14 }}>
           <h2 className="h3">3D upload kit</h2>
           <p className="muted small" style={{ margin: 0, maxWidth: '68ch' }}>
-            Shoot a piece with your iPhone, drop the photos or the video into the kit on your Mac, and it corrects the pictures,
-            builds the 3D model, cleans it up in Blender and adds it to the piece here. The kit needs a key to know it is you.
+            Shoot on your iPhone at <Link href="/capture">3D capture</Link>: walk around the piece and the pictures send themselves.
+            A Mac running this kit then corrects them, builds the 3D model, cleans it up in Blender and adds it to the piece.
+            No Mac? GALLERY CRYPTO's Mac builds it for you. The kit needs a key to know it is you.
           </p>
           <div className="row" style={{ flexWrap: 'wrap' }}>
             <a className="btn ghost sm" href="/kit/gallery-crypto-3d-kit.zip">Download the kit (Mac)</a>

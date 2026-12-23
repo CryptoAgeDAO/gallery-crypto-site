@@ -220,6 +220,31 @@ create table if not exists models (
 );
 create index if not exists models_piece on models(piece_id, kind, status);
 
+-- iPhone captures: frames shot on the capture page wait here until a Mac running the kit
+-- picks the job up, builds the model, and reports back. Frames are deleted once it is done.
+create table if not exists captures (
+  id uuid primary key default gen_random_uuid(),
+  piece_id text not null references pieces(id),
+  user_id uuid not null references users(id),
+  status text not null default 'uploading' check (status in ('uploading','queued','processing','done','failed')),
+  frames int not null default 0,
+  height_cm numeric,
+  source text not null default 'camera',
+  message text not null default '',
+  result_url text,
+  claimed_by uuid references users(id),
+  claimed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists captures_status on captures(status, created_at);
+create table if not exists capture_frames (
+  capture_id uuid not null references captures(id) on delete cascade,
+  n int not null,
+  data bytea not null,
+  primary key (capture_id, n)
+);
+
 insert into settings(key, value) values
   ('primary_commission_pct', '20'),
   ('resale_fee_pct', '8'),

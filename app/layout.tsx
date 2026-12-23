@@ -1,5 +1,5 @@
 import './globals.css';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
 import { currentUser } from '@/lib/auth';
 import { logout } from './actions';
@@ -7,7 +7,10 @@ import { logout } from './actions';
 export const metadata: Metadata = {
   title: { default: 'GALLERY CRYPTO', template: '%s — GALLERY CRYPTO' },
   description: 'An exchange for singular objects: rare vintage, art and collaborations, each with a permanent record and a public price history.',
+  appleWebApp: { capable: true, title: 'GALLERY CRYPTO', statusBarStyle: 'default' },
 };
+
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#ffffff' };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
@@ -50,6 +53,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     <span className="mono faint small">{user.handle}</span>
                     {user.role === 'admin' && <Link href="/admin">Admin</Link>}
                     {user.role === 'dealer' && <Link href="/dealer">Dealer desk</Link>}
+                    {(user.role === 'dealer' || user.role === 'admin') && <Link href="/capture">3D capture (iPhone)</Link>}
                     <Link href="/me">Collection</Link>
                     <Link href="/sell">Sell &amp; offers</Link>
                     <form action={logout}><button className="linkish">Sign out</button></form>

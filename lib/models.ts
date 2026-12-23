@@ -93,7 +93,7 @@ export function kitPieces(user: User) {
   );
 }
 
-async function mayAttach(user: User, pieceId: string) {
+export async function mayAttach(user: User, pieceId: string) {
   const p = await one<{ dealer_id: string; status: string }>('select dealer_id, status from pieces where id = $1', [pieceId]);
   if (!p || p.status === 'rejected') return false;
   return user.role === 'admin' || p.dealer_id === user.id;

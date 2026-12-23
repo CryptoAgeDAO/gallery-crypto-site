@@ -108,6 +108,7 @@ export default async function PiecePage({ params, searchParams }: { params: { id
               <a href="#details">Details</a>
               {p.status === 'approved' && <a href="#offers">Offers{offers.length ? ` (${offers.length})` : ''}</a>}
               <a href="#record">Price history &amp; record</a>
+              {(user?.role === 'admin' || (user?.role === 'dealer' && user.id === p.dealer_id)) && <Link href={`/capture/${p.id}`}>{model ? 'Reshoot in 3D' : 'Shoot in 3D (iPhone)'}</Link>}
             </nav>
           </div>
         </aside>
