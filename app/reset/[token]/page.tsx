@@ -1,0 +1,36 @@
+import Link from 'next/link';
+import Notices from '@/components/Notices';
+import { resetAction } from '@/app/actions';
+import { checkToken } from '@/lib/reset';
+
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Choose a new password', robots: { index: false } };
+
+export default async function Reset({ params, searchParams }: { params: { token: string }; searchParams: { err?: string } }) {
+  const who = await checkToken(params.token);
+  return (
+    <section className="section">
+      <div className="wrap stack" style={{ maxWidth: 480, gap: 24 }}>
+        <h1 className="h2">Choose a new password</h1>
+        {!who ? (
+          <>
+            <div className="notice err">This link has expired or was already used.</div>
+            <Link href="/forgot" className="btn" style={{ justifySelf: 'start' }}>Ask for a new link</Link>
+          </>
+        ) : (
+          <>
+            <p className="muted" style={{ margin: 0 }}>For <span className="mono">{who.email}</span>. Other devices will be signed out.</p>
+            <Notices err={searchParams.err} />
+            <form action={resetAction} className="f">
+              <input type="hidden" name="token" value={params.token} />
+              <input type="text" name="username" autoComplete="username" value={who.email} readOnly hidden />
+              <label className="field"><span>New password</span><input id="password" name="password" type="password" autoComplete="new-password" minLength={10} required /><small>At least 10 characters.</small></label>
+              <label className="field"><span>Same password again</span><input id="password2" name="password2" type="password" autoComplete="new-password" minLength={10} required /></label>
+              <button className="btn">Save the new password</button>
+            </form>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

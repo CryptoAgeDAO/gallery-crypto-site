@@ -15,6 +15,7 @@ export default function Login({ searchParams }: { searchParams: { next?: string;
           <label className="field"><span>Email</span><input id="email" name="email" type="email" autoComplete="email" required /></label>
           <label className="field"><span>Password</span><input id="password" name="password" type="password" autoComplete="current-password" required /></label>
           <button className="btn">Sign in</button>
+          <Link href="/forgot" className="small muted">Forgot your password?</Link>
         </form>
         <p className="small muted">New here? <Link href={`/signup${searchParams.next ? `?next=${encodeURIComponent(searchParams.next)}` : ''}`}>Create an account</Link></p>
       </div>

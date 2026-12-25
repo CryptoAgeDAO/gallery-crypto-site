@@ -245,6 +245,18 @@ create table if not exists capture_frames (
   primary key (capture_id, n)
 );
 
+-- Password resets: a one-time link (only its hash is kept), valid for one hour.
+-- Changing the password signs out every other session (pw_changed_at).
+create table if not exists password_resets (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  token_hash text not null unique,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '1 hour'),
+  used_at timestamptz
+);
+alter table users add column if not exists pw_changed_at timestamptz;
+
 insert into settings(key, value) values
   ('primary_commission_pct', '20'),
   ('resale_fee_pct', '8'),

@@ -4,7 +4,7 @@ import { siteUrl } from './pay';
 
 // Sends through Resend when RESEND_API_KEY is set; otherwise the message is only
 // written to the outbox table (shown in the admin page) so nothing is lost while testing.
-export async function sendMail(to: string | string[], subject: string, lines: string[]) {
+export async function sendMail(to: string | string[], subject: string, lines: string[], opts: { secret?: boolean } = {}) {
   const list = (Array.isArray(to) ? to : [to]).filter((x) => x && !x.endsWith('.invalid'));
   if (!list.length) return;
   const body = [...lines, '', `— GALLERY CRYPTO · ${siteUrl()}`].join('\n');
@@ -27,7 +27,9 @@ export async function sendMail(to: string | string[], subject: string, lines: st
         error = String(e).slice(0, 500);
       }
     }
-    await q('insert into outbox(to_email, subject, body, status, error) values ($1,$2,$3,$4,$5)', [addr, subject, body, status, error]);
+    // Messages carrying a secret link (password reset) are never stored in readable form.
+    await q('insert into outbox(to_email, subject, body, status, error) values ($1,$2,$3,$4,$5)',
+      [addr, subject, opts.secret ? '[contains a one-time link; not stored]' : body, status, error]);
   }
 }
 

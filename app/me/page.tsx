@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Notices from '@/components/Notices';
 import { requireUser } from '@/lib/auth';
 import { listPieces } from '@/lib/market';
 import { q, setting } from '@/lib/db';
@@ -7,7 +8,7 @@ import { date, money, pct } from '@/lib/format';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Your collection' };
 
-export default async function Me() {
+export default async function Me({ searchParams }: { searchParams: { ok?: string } }) {
   const user = await requireUser('/me');
   const [owned, orders, currency] = await Promise.all([
     listPieces({ ownerId: user.id, limit: 500 }),
@@ -27,6 +28,7 @@ export default async function Me() {
       <div className="wrap stack" style={{ gap: 28 }}>
         <div className="row between">
           <h1 className="h2">Your collection</h1>
+          <Notices ok={searchParams.ok} />
           <span className="mono muted">
             {user.handle} · {user.role === 'admin' ? 'Administrator' : user.role === 'dealer' ? 'Dealer account' : 'Collector account'}
           </span>

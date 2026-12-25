@@ -14,6 +14,7 @@ import { parseMoney } from '@/lib/format';
 import { seedDemo } from '@/lib/demo';
 import { notifyInvite } from '@/lib/notify';
 import { cookies } from 'next/headers';
+import { adminRecovery, requestReset, resetPassword } from '@/lib/reset';
 import { createKitKey, revokeKitKey } from '@/lib/models';
 import { acceptOffer, declineOffer, makeOffer, withdrawOffer } from '@/lib/offers';
 
@@ -355,4 +356,32 @@ export async function revokeKitKeyAction(f: FormData) {
   const user = await requireRole(['dealer', 'admin'], '/dealer');
   await revokeKitKey(user, str(f, 'id'));
   back('/dealer', 'Key revoked. The kit using it can no longer upload.', 'ok');
+}
+
+// ---- Password reset ----------------------------------------------------------
+
+export async function forgotAction(f: FormData) {
+  const email = str(f, 'email').toLowerCase();
+  const code = str(f, 'code');
+  if (code) {
+    const token = await adminRecovery(email, code);
+    if (!token) back('/forgot', 'The recovery code or email is not right.');
+    redirect(`/reset/${token}`);
+  }
+  if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) await requestReset(email);
+  back('/forgot', 'If that email has an account, a reset link is on its way. It works for one hour.', 'ok');
+}
+
+export async function resetAction(f: FormData) {
+  const token = str(f, 'token');
+  const pw = str(f, 'password');
+  if (pw !== str(f, 'password2')) back(`/reset/${token}`, 'The two passwords are not the same.');
+  let userId = '';
+  try {
+    userId = await resetPassword(token, pw);
+  } catch (e) {
+    back(`/reset/${token}`, (e as Error).message);
+  }
+  startSession(userId);
+  redirect('/me?ok=Your%20new%20password%20is%20set.%20Other%20devices%20were%20signed%20out.');
 }

@@ -68,10 +68,14 @@ export async function currentUser(): Promise<User | null> {
   const want = sign(`${id}.${exp}`);
   if (mac.length !== want.length || !timingSafeEqual(Buffer.from(mac), Buffer.from(want))) return null;
   if (Number(exp) < Date.now()) return null;
-  return one<User>(
-    'select id, email, name, handle, role, shop, city, bio, instagram from users where id = $1',
+  const u = await one<User & { pw_changed_at: Date | null }>(
+    'select id, email, name, handle, role, shop, city, bio, instagram, pw_changed_at from users where id = $1',
     [id],
   );
+  // A session started before the last password change is no longer valid.
+  if (u?.pw_changed_at && Number(exp) - DAYS * 864e5 < new Date(u.pw_changed_at).getTime() - 1000) return null;
+  if (u) delete (u as { pw_changed_at?: unknown }).pw_changed_at;
+  return u;
 }
 
 export async function requireUser(next = '/'): Promise<User> {
