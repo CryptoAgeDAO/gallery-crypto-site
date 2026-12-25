@@ -6,7 +6,8 @@ import { payoutsDue } from '@/lib/trade';
 import { siteUrl, demoPayments } from '@/lib/pay';
 import { tagKeys } from '@/lib/tag';
 import { date, money } from '@/lib/format';
-import { inviteAction, payoutAction, seedAction, settingsAction } from '@/app/actions';
+import { adminResetLinkAction, inviteAction, payoutAction, seedAction, settingsAction } from '@/app/actions';
+import { cookies } from 'next/headers';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Admin' };
@@ -76,6 +77,16 @@ export default async function Admin({ searchParams }: { searchParams: { ok?: str
                 <tr key={i.code}><td className="muted">{i.email}<div className="small faint mono">/invite/{i.code}</div></td><td className="muted small">Invited</td><td className="r mono small">{date(i.created_at)}</td></tr>
               ))}
             </tbody></table>
+            <form action={adminResetLinkAction} className="row">
+              <input name="email" type="email" placeholder="Forgot password? their email" required style={{ flex: 1, minWidth: 200 }} />
+              <button className="btn ghost sm">Make a reset link</button>
+            </form>
+            {cookies().get('resetlink')?.value && (
+              <div className="notice ok stack" style={{ gap: 6 }}>
+                <span>Send this link to them yourself. It works once, for one hour, and is shown here for five minutes.</span>
+                <code className="mono" style={{ wordBreak: 'break-all', userSelect: 'all' }}>{cookies().get('resetlink')!.value}</code>
+              </div>
+            )}
           </div>
           <div className="stack">
             <h2 className="h3">Fees</h2>

@@ -12,7 +12,9 @@ export function stripe(): Stripe | null {
 export const demoPayments = () => !process.env.STRIPE_SECRET_KEY;
 
 export function siteUrl(): string {
-  return (process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '');
+  const e = process.env;
+  const vercel = (e.VERCEL_ENV === 'production' && e.VERCEL_PROJECT_PRODUCTION_URL) || e.VERCEL_BRANCH_URL || e.VERCEL_URL;
+  return (e.SITE_URL || e.NEXT_PUBLIC_SITE_URL || (vercel ? `https://${vercel}` : 'http://localhost:3000')).replace(/\/$/, '');
 }
 
 export async function checkoutUrl(o: { orderId: string; pieceId: string; title: string; price: number; email: string }) {

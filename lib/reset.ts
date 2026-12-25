@@ -13,6 +13,13 @@ async function newToken(userId: string) {
   return token;
 }
 
+/** The administrator makes a reset link for someone to pass on by hand (when no mail service is set). Never for another admin. */
+export async function adminMakeLink(email: string) {
+  const u = await one<{ id: string }>("select id from users where email = $1 and role <> 'admin'", [email.toLowerCase()]);
+  if (!u) return null;
+  return `${siteUrl()}/reset/${await newToken(u.id)}`;
+}
+
 /** Email a reset link. Says nothing about whether the address has an account. */
 export async function requestReset(email: string) {
   const u = await one<{ id: string; email: string }>('select id, email from users where email = $1', [email.toLowerCase()]);

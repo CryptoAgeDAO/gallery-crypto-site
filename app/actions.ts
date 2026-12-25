@@ -14,7 +14,7 @@ import { parseMoney } from '@/lib/format';
 import { seedDemo } from '@/lib/demo';
 import { notifyInvite } from '@/lib/notify';
 import { cookies } from 'next/headers';
-import { adminRecovery, requestReset, resetPassword } from '@/lib/reset';
+import { adminMakeLink, adminRecovery, requestReset, resetPassword } from '@/lib/reset';
 import { createKitKey, revokeKitKey } from '@/lib/models';
 import { acceptOffer, declineOffer, makeOffer, withdrawOffer } from '@/lib/offers';
 
@@ -384,4 +384,12 @@ export async function resetAction(f: FormData) {
   }
   startSession(userId);
   redirect('/me?ok=Your%20new%20password%20is%20set.%20Other%20devices%20were%20signed%20out.');
+}
+
+export async function adminResetLinkAction(f: FormData) {
+  await requireRole(['admin'], '/admin');
+  const link = await adminMakeLink(str(f, 'email'));
+  if (!link) back('/admin', 'No dealer or collector account with that email.');
+  cookies().set('resetlink', link!, { maxAge: 300, httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', path: '/admin' });
+  redirect('/admin');
 }
