@@ -126,3 +126,30 @@ export async function seedDemo(admin: User): Promise<number> {
 function cryptoRandom() {
   return Array.from(globalThis.crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
 }
+
+/**
+ * Remove every demo piece with its trades, offers, photos and record, and the fictional accounts.
+ * Real pieces are untouched: the record of a non-demo piece cannot be deleted even here.
+ */
+export async function purgeDemo() {
+  return tx(async (db) => {
+    await db.q("select set_config('gc.purge_demo', 'on', true)");
+    const n = (await db.q<{ n: number }>('select count(*)::int as n from pieces where is_demo'))[0].n;
+    if (!n) return { pieces: 0, users: 0 };
+    const P = 'select id from pieces where is_demo';
+    await db.q(`delete from offers where piece_id in (${P})`);
+    await db.q(`delete from captures where piece_id in (${P})`);
+    await db.q(`delete from models where piece_id in (${P})`);
+    await db.q(`delete from tags where piece_id in (${P})`);
+    await db.q(`delete from payouts where order_id in (select id from orders where piece_id in (${P}))`);
+    await db.q(`delete from orders where piece_id in (${P})`);
+    await db.q(`delete from listings where piece_id in (${P})`);
+    await db.q(`delete from events where piece_id in (${P})`);
+    await db.q(`delete from images where piece_id in (${P})`);
+    await db.q('delete from pieces where is_demo');
+    const demoUsers = "select id from users where email like '%@example.invalid' and role <> 'admin'";
+    await db.q(`delete from kit_keys where user_id in (${demoUsers})`);
+    const u = await db.q<{ id: string }>(`delete from users where id in (${demoUsers}) returning id`);
+    return { pieces: n, users: u.length };
+  });
+}

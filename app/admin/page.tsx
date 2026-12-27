@@ -6,7 +6,7 @@ import { payoutsDue } from '@/lib/trade';
 import { siteUrl, demoPayments } from '@/lib/pay';
 import { tagKeys } from '@/lib/tag';
 import { date, money } from '@/lib/format';
-import { adminResetLinkAction, inviteAction, payoutAction, seedAction, settingsAction } from '@/app/actions';
+import { adminResetLinkAction, purgeDemoAction, inviteAction, payoutAction, seedAction, settingsAction } from '@/app/actions';
 import { cookies } from 'next/headers';
 
 export const dynamic = 'force-dynamic';
@@ -132,13 +132,21 @@ export default async function Admin({ searchParams }: { searchParams: { ok?: str
           )}
         </div>
 
-        {!hasDemo.length && (
-          <div className="stack">
-            <h2 className="h3">Demo data</h2>
-            <p className="small muted">Adds fictional dealers, collectors and 8 pieces with a made-up trading history, each marked DEMO, so the market and index can be tried.</p>
-            <form action={seedAction}><button className="btn ghost sm">Load demo data</button></form>
-          </div>
-        )}
+        <div className="stack">
+          <h2 className="h3">Demo data</h2>
+          {hasDemo.length ? (
+            <form action={purgeDemoAction} className="stack" style={{ gap: 10 }}>
+              <p className="small muted" style={{ margin: 0 }}>Before real dealers and collectors arrive, remove the fictional pieces marked DEMO, their trades, offers and records, and the fictional accounts. Real pieces are not touched. This cannot be undone.</p>
+              <label className="row small" style={{ gap: 8 }}><input id="purge-ok" type="checkbox" name="confirm" value="yes" required /> I understand the demo pieces and their history are deleted for good</label>
+              <button className="btn ghost sm" style={{ justifySelf: 'start' }}>Remove demo data</button>
+            </form>
+          ) : (
+            <>
+              <p className="small muted">Adds fictional dealers, collectors and 8 pieces with a made-up trading history, each marked DEMO, so the market and index can be tried.</p>
+              <form action={seedAction}><button className="btn ghost sm">Load demo data</button></form>
+            </>
+          )}
+        </div>
       </div>
     </section>
   );

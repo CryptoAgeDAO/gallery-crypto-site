@@ -11,7 +11,7 @@ import {
 } from '@/lib/trade';
 import { checkoutUrl, demoPayments } from '@/lib/pay';
 import { parseMoney } from '@/lib/format';
-import { seedDemo } from '@/lib/demo';
+import { purgeDemo, seedDemo } from '@/lib/demo';
 import { notifyInvite } from '@/lib/notify';
 import { cookies } from 'next/headers';
 import { adminMakeLink, adminRecovery, requestReset, resetPassword } from '@/lib/reset';
@@ -221,6 +221,14 @@ export async function seedAction() {
   const n = await seedDemo(admin);
   revalidatePath('/');
   redirect(`/admin?ok=${encodeURIComponent(`Loaded ${n} demo pieces.`)}`);
+}
+
+export async function purgeDemoAction(f: FormData) {
+  await requireRole(['admin'], '/admin');
+  if (str(f, 'confirm') !== 'yes') back('/admin', 'Tick the box to confirm.');
+  const r = await purgeDemo();
+  revalidatePath('/');
+  redirect(`/admin?ok=${encodeURIComponent(`Removed ${r.pieces} demo pieces and ${r.users} fictional accounts.`)}`);
 }
 
 // ---- trading -----------------------------------------------------------

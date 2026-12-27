@@ -115,6 +115,12 @@ create table if not exists events (
 
 create or replace function events_append_only() returns trigger language plpgsql as $$
 begin
+  -- The one exception: removing the fictional demo pieces, inside the purge transaction only.
+  -- Real pieces' records can never be changed or deleted.
+  if tg_op = 'DELETE' and current_setting('gc.purge_demo', true) = 'on'
+     and exists (select 1 from pieces p where p.id = old.piece_id and p.is_demo) then
+    return old;
+  end if;
   raise exception 'events are append-only';
 end $$;
 create or replace trigger events_no_update before update or delete on events
