@@ -63,7 +63,9 @@ export async function resetPassword(token: string, pw: string) {
       [hash(token)],
     ))[0];
     if (!r) throw new Error('This link has expired or was already used. Ask for a new one.');
-    await db.q('update users set pw_hash = $2, pw_changed_at = now() where id = $1', [r.user_id, hashPassword(pw)]);
+    // Stamp the change with this server's clock (not the database's), so the new session
+    // started right after is never mistaken for an older one if the two clocks differ a little.
+    await db.q('update users set pw_hash = $2, pw_changed_at = $3 where id = $1', [r.user_id, hashPassword(pw), new Date(Date.now() - 5000)]);
     await db.q('update password_resets set used_at = now() where user_id = $1 and used_at is null', [r.user_id]);
     return r.user_id;
   });

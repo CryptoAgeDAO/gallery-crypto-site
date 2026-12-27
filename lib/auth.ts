@@ -73,7 +73,7 @@ export async function currentUser(): Promise<User | null> {
     [id],
   );
   // A session started before the last password change is no longer valid.
-  if (u?.pw_changed_at && Number(exp) - DAYS * 864e5 < new Date(u.pw_changed_at).getTime() - 1000) return null;
+  if (u?.pw_changed_at && Number(exp) - DAYS * 864e5 < new Date(u.pw_changed_at).getTime() - 30_000) return null;
   if (u) delete (u as { pw_changed_at?: unknown }).pw_changed_at;
   return u;
 }
