@@ -23,6 +23,10 @@ const DAYS = 30;
 function secret(): string {
   const s = process.env.SESSION_SECRET;
   if (s && s.length >= 32) return s;
+  // No SESSION_SECRET of its own: derive one from a strong secret Vercel already holds
+  // (the Supabase link's JWT secret or service key), so nobody has to paste a new key.
+  const base = process.env.SUPABASE_JWT_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (base && base.length >= 32) return createHmac('sha256', base).update('gallery-crypto session v1').digest('base64url');
   if (process.env.NODE_ENV === 'production' && process.env.VERCEL_ENV !== 'preview') throw new Error('SESSION_SECRET must be set (32+ characters)');
   return 'dev-only-secret-change-me-dev-only-secret';
 }
