@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@/components/LangContext';
 import { createElement, useEffect, useState } from 'react';
 
 // Served from this site (no outside CDN), with the Draco decoder the kit's compressed models need.
@@ -8,6 +9,7 @@ const DRACO = '/vendor/draco/';
 // Google's <model-viewer>: drag to turn the piece, pinch to zoom, and on iPhone
 // "View in your space" opens the USDZ in AR Quick Look.
 export default function ModelViewer({ glb, usdz, poster, title }: { glb: string; usdz: string | null; poster: string | null; title: string }) {
+  const t = useT();
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const configure = () => {
@@ -48,10 +50,10 @@ export default function ModelViewer({ glb, usdz, poster, title }: { glb: string;
           'ar-modes': 'webxr scene-viewer quick-look',
           style: { width: '100%', height: '100%', background: 'transparent', '--poster-color': 'transparent' },
         },
-        createElement('button', { slot: 'ar-button', className: 'mv-ar' }, 'View in your space'),
+        createElement('button', { slot: 'ar-button', className: 'mv-ar' }, t("View in your space")),
       )}
       {!ready && poster && <img src={poster} alt="" className="mv-poster" />}
-      <span className="mv-hint">3D · drag to turn</span>
+      <span className="mv-hint">{t("3D · drag to turn")}</span>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { t, L } from '@/lib/i18n';
 import Link from 'next/link';
 import PieceGrid from '@/components/PieceGrid';
 import { listDealers, listPieces } from '@/lib/market';
@@ -30,42 +31,42 @@ export default async function Market({ searchParams }: { searchParams: SP }) {
   const radio = (name: string, opts: string[][], cur: string) => (
     <div className="opts">
       {opts.map(([v, l]) => (
-        <label key={v}><input type="radio" name={name} value={v} defaultChecked={cur === v} /><span>{l}</span></label>
+        <label key={v}><input type="radio" name={name} value={v} defaultChecked={cur === v} /><span>{t(l)}</span></label>
       ))}
     </div>
   );
   return (
     <>
-      <h1 className="sr">Market</h1>
+      <h1 className="sr">{t("Market")}</h1>
       <div className="shopbar">
-        <span className="side-l">{items.length} {items.length === 1 ? 'piece' : 'pieces'}{dealer && <> · <Link href={link({ dealer: '' })}>{dealer} ✕</Link></>}</span>
-        <nav className="cats" aria-label="Categories">
-          {CATS.map(([v, l]) => <Link key={v} href={link({ cat: v })} className={cat === v ? 'on' : ''}>{l}</Link>)}
+        <span className="side-l">{L(`${items.length} ${items.length === 1 ? 'piece' : 'pieces'}`, `${items.length}点`)}{dealer && <> · <Link href={link({ dealer: '' })}>{dealer} ✕</Link></>}</span>
+        <nav className="cats" aria-label={t("Categories")}>
+          {CATS.map(([v, l]) => <Link key={v} href={link({ cat: v })} className={cat === v ? 'on' : ''}>{t(l)}</Link>)}
         </nav>
         <div className="side">
           <details className="filters">
-            <summary>Filters{active ? ` (${active})` : ''}</summary>
+            <summary>{t("Filters")}{active ? ` (${active})` : ''}</summary>
             <form className="panel" action="/market">
               {cat && <input type="hidden" name="cat" value={cat} />}
-              <fieldset><legend>Sort</legend>{radio('sort', SORTS, sort)}</fieldset>
-              <fieldset><legend>Availability</legend>{radio('state', STATES, state)}</fieldset>
+              <fieldset><legend>{t("Sort")}</legend>{radio('sort', SORTS, sort)}</fieldset>
+              <fieldset><legend>{t("Availability")}</legend>{radio('state', STATES, state)}</fieldset>
               <fieldset>
-                <legend>Price ({currency.toUpperCase()})</legend>
+                <legend>{t("Price (")}{currency.toUpperCase()})</legend>
                 <div className="range">
-                  <input id="f-min" name="min" inputMode="decimal" placeholder="Min" defaultValue={min} aria-label="Minimum price" />
+                  <input id="f-min" name="min" inputMode="decimal" placeholder={t("Min")} defaultValue={min} aria-label={t("Minimum price")} />
                   <span className="faint">–</span>
-                  <input id="f-max" name="max" inputMode="decimal" placeholder="Max" defaultValue={max} aria-label="Maximum price" />
+                  <input id="f-max" name="max" inputMode="decimal" placeholder={t("Max")} defaultValue={max} aria-label={t("Maximum price")} />
                 </div>
               </fieldset>
               {dealers.length > 0 && (
                 <fieldset>
-                  <legend>Dealer</legend>
-                  {radio('dealer', [['', 'Any'], ...dealers.map((d) => [d.handle, d.shop])], dealer)}
+                  <legend>{t("Dealer")}</legend>
+                  {radio('dealer', [['', t("Any")], ...dealers.map((d) => [d.handle, d.shop])], dealer)}
                 </fieldset>
               )}
               <div className="row between">
-                <Link href={cat ? `/market?cat=${cat}` : '/market'} className="small muted">Clear</Link>
-                <button className="btn">Apply</button>
+                <Link href={cat ? `/market?cat=${cat}` : '/market'} className="small muted">{t("Clear")}</Link>
+                <button className="btn">{t("Apply")}</button>
               </div>
             </form>
           </details>

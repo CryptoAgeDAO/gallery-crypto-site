@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import Link from 'next/link';
 import Notices from '@/components/Notices';
 import { login } from '@/app/actions';
@@ -8,16 +9,16 @@ export default function Login({ searchParams }: { searchParams: { next?: string;
   return (
     <section className="section">
       <div className="wrap stack" style={{ maxWidth: 480, gap: 24 }}>
-        <h1 className="h2">Sign in</h1>
+        <h1 className="h2">{t("Sign in")}</h1>
         <Notices err={searchParams.err} />
         <form action={login} className="f">
           <input type="hidden" name="next" value={searchParams.next ?? ''} />
-          <label className="field"><span>Email</span><input id="email" name="email" type="email" autoComplete="email" required /></label>
-          <label className="field"><span>Password</span><input id="password" name="password" type="password" autoComplete="current-password" required /></label>
-          <button className="btn">Sign in</button>
-          <Link href="/forgot" className="small muted">Forgot your password?</Link>
+          <label className="field"><span>{t("Email")}</span><input id="email" name="email" type="email" autoComplete="email" required /></label>
+          <label className="field"><span>{t("Password")}</span><input id="password" name="password" type="password" autoComplete="current-password" required /></label>
+          <button className="btn">{t("Sign in")}</button>
+          <Link href="/forgot" className="small muted">{t("Forgot your password?")}</Link>
         </form>
-        <p className="small muted">New here? <Link href={`/signup${searchParams.next ? `?next=${encodeURIComponent(searchParams.next)}` : ''}`}>Create an account</Link></p>
+        <p className="small muted">{t("New here? ")}<Link href={`/signup${searchParams.next ? `?next=${encodeURIComponent(searchParams.next)}` : ''}`}>{t("Create an account")}</Link></p>
       </div>
     </section>
   );

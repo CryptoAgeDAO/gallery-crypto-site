@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
@@ -16,20 +17,22 @@ export default async function Order({ params }: { params: { id: string } }) {
   return (
     <section className="section">
       <div className="wrap stack" style={{ maxWidth: 560, gap: 20 }}>
-        <span className="label">Order</span>
-        <h1 className="h2">{o.status === 'paid' ? 'It’s yours.' : o.status === 'pending' ? 'Waiting for payment' : 'Checkout expired'}</h1>
+        <span className="label">{t("Order")}</span>
+        <h1 className="h2">{o.status === 'paid' ? t("It’s yours.") : o.status === 'pending' ? t("Waiting for payment") : t("Checkout expired")}</h1>
         <p className="muted">
           {o.status === 'paid'
-            ? <>Paid {date(o.paid_at)}. <Link href={`/p/${o.piece_id}`}>{o.title}</Link> is now recorded under your handle.</>
+            ? <>{t("Paid ")}{date(o.paid_at)}. <Link href={`/p/${o.piece_id}`}>{o.title}</Link>{t(" is now recorded under your handle.")}</>
             : o.status === 'pending'
-            ? 'Payment confirmations can take a few seconds. Refresh this page in a moment.'
-            : 'The 30-minute hold ran out before payment arrived.'}
+            ? t(
+            "Payment confirmations can take a few seconds. Refresh this page in a moment."
+          )
+            : t("The 30-minute hold ran out before payment arrived.")}
         </p>
         <dl className="dl">
-          <dt>Piece</dt><dd><Link href={`/p/${o.piece_id}`}>{o.piece_id}</Link></dd>
-          <dt>Price</dt><dd className="mono">{money(o.price_cents, currency)}</dd>
+          <dt>{t("Piece")}</dt><dd><Link href={`/p/${o.piece_id}`}>{o.piece_id}</Link></dd>
+          <dt>{t("Price")}</dt><dd className="mono">{money(o.price_cents, currency)}</dd>
         </dl>
-        <Link href="/me" className="btn ghost" style={{ justifySelf: 'start' }}>Go to your collection</Link>
+        <Link href="/me" className="btn ghost" style={{ justifySelf: 'start' }}>{t("Go to your collection")}</Link>
       </div>
     </section>
   );

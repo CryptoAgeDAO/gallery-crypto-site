@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@/components/LangContext';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -46,6 +47,7 @@ function toJpeg(src: CanvasImageSource, w: number, h: number, canvas: HTMLCanvas
 }
 
 export default function CaptureClient({ piece, title, has3d }: { piece: string; title: string; has3d: boolean }) {
+  const t = useT();
   const [phase, setPhase] = useState<Phase>('intro');
   const [height, setHeight] = useState('');
   const [count, setCount] = useState(0);
@@ -100,7 +102,7 @@ export default function CaptureClient({ piece, title, has3d }: { piece: string; 
     setErr('');
     const r = await fetch('/api/capture', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ piece, height_cm: Number(height) || null, source }) });
     const j = await r.json();
-    if (!r.ok) throw new Error(j.error || 'Could not start.');
+    if (!r.ok) throw new Error(j.error || t("Could not start."));
     job.current = j.id;
     total.current = 0; setCount(0); setSent(0); last.current = null; sharps.current = [];
   }
@@ -117,7 +119,9 @@ export default function CaptureClient({ piece, title, has3d }: { piece: string; 
       try { wake.current = await (navigator as any).wakeLock?.request('screen'); } catch { /* screen may dim */ }
     } catch (e) {
       setErr((e as Error).name === 'NotAllowedError'
-        ? 'The camera is blocked. In Settings › Safari › Camera, choose Allow, then try again.'
+        ? t(
+        "The camera is blocked. In Settings › Safari › Camera, choose Allow, then try again."
+      )
         : (e as Error).message);
     }
   }
@@ -155,7 +159,7 @@ export default function CaptureClient({ piece, title, has3d }: { piece: string; 
     while (queue.current.length || inflight.current) await new Promise((z) => setTimeout(z, 300));
     const r = await fetch(`/api/capture/${job.current}/submit`, { method: 'POST' });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { setErr(j.error || 'Could not send.'); setPhase('error'); return; }
+    if (!r.ok) { setErr(j.error || t("Could not send.")); setPhase('error'); return; }
     setPhase('sent');
   }
 
@@ -221,7 +225,7 @@ export default function CaptureClient({ piece, title, has3d }: { piece: string; 
         <video ref={video} playsInline muted autoPlay className="cam-video" />
         <div className="cam-top">
           <span>{title}</span>
-          <button className="cam-x" onClick={() => { stopCamera(); setPhase('intro'); }} aria-label="Stop">✕</button>
+          <button className="cam-x" onClick={() => { stopCamera(); setPhase('intro'); }} aria-label={t("Stop")}>✕</button>
         </div>
         <svg className="cam-ring" viewBox="0 0 120 120" aria-hidden="true">
           {Array.from({ length: PER_LAP }).map((_, i) => {
@@ -234,17 +238,17 @@ export default function CaptureClient({ piece, title, has3d }: { piece: string; 
         </svg>
         <div className="cam-bottom">
           <p className="cam-tip">
-            {count >= TARGET ? 'Done. Tap Finish.'
-              : paused ? 'Paused.'
-              : lap === 1 ? 'Lap 1: walk slowly around the piece, clockwise, phone at chest height.'
-              : 'Lap 2: raise the phone a little and tilt it down, walk around once more.'}
+            {count >= TARGET ? t("Done. Tap Finish.")
+              : paused ? t("Paused.")
+              : lap === 1 ? t("Lap 1: walk slowly around the piece, clockwise, phone at chest height.")
+              : t("Lap 2: raise the phone a little and tilt it down, walk around once more.")}
           </p>
           <div className="cam-row">
-            <button className="cam-btn ghost" onClick={() => { pausedRef.current = !pausedRef.current; setPaused(pausedRef.current); }}>{paused ? 'Resume' : 'Pause'}</button>
+            <button className="cam-btn ghost" onClick={() => { pausedRef.current = !pausedRef.current; setPaused(pausedRef.current); }}>{paused ? t("Resume") : t("Pause")}</button>
             <span className="cam-count">{count}<small> / {TARGET}</small></span>
-            <button className="cam-btn" disabled={count < MIN} onClick={finish}>Finish</button>
+            <button className="cam-btn" disabled={count < MIN} onClick={finish}>{t("Finish")}</button>
           </div>
-          <span className="cam-sub">{sent} sent{count < MIN ? ` · at least ${MIN} pictures` : ''}</span>
+          <span className="cam-sub">{sent}{t(" sent")}{count < MIN ? ` · at least ${MIN} pictures` : ''}</span>
         </div>
       </div>
     );
@@ -253,31 +257,34 @@ export default function CaptureClient({ piece, title, has3d }: { piece: string; 
   return (
     <div className="capture stack">
       <div className="stack" style={{ gap: 6 }}>
-        <span className="label">3D capture · {piece}</span>
+        <span className="label">{t("3D capture · ")}{piece}</span>
         <h1 className="h2">{title}</h1>
-        {has3d && <span className="small muted">This piece already has a 3D model. A new capture replaces it.</span>}
+        {has3d && <span className="small muted">{t("This piece already has a 3D model. A new capture replaces it.")}</span>}
       </div>
 
       {phase === 'intro' && (
         <>
           <ol className="steps">
-            <li><strong>Set it up.</strong> The piece on a plain table or a form, good even light, nothing else near it.</li>
-            <li><strong>Walk around it twice.</strong> Slowly, clockwise. The page takes the pictures by itself while you move.</li>
-            <li><strong>Tap Finish.</strong> The pictures go to GALLERY CRYPTO and the 3D model appears on the piece, usually within the hour.</li>
+            <li><strong>{t("Set it up.")}</strong>{t(
+              " The piece on a plain table or a form, good even light, nothing else near it."
+            )}</li>
+            <li><strong>{t("Walk around it twice.")}</strong>{t(
+              " Slowly, clockwise. The page takes the pictures by itself while you move."
+            )}</li>
+            <li><strong>{t("Tap Finish.")}</strong>{t(
+              " The pictures go to GALLERY CRYPTO and the 3D model appears on the piece, usually within the hour."
+            )}</li>
           </ol>
           <label className="field">
-            <span>Height in cm (optional, for true size in AR)</span>
+            <span>{t("Height in cm (optional, for true size in AR)")}</span>
             <input id="cap-height" inputMode="decimal" placeholder="e.g. 72" value={height} onChange={(e) => setHeight(e.target.value.replace(/[^0-9.]/g, ''))} />
           </label>
           {err && <div className="notice err">{err}</div>}
-          <button className="btn cap-main" onClick={openCamera}>Start the camera</button>
+          <button className="btn cap-main" onClick={openCamera}>{t("Start the camera")}</button>
           <div className="cap-alt">
-            <label className="btn ghost">
-              Use a video from Photos
-              <input type="file" accept="video/*" hidden onChange={(e) => e.target.files?.[0] && fromVideo(e.target.files[0])} />
+            <label className="btn ghost">{t("Use a video from Photos")}<input type="file" accept="video/*" hidden onChange={(e) => e.target.files?.[0] && fromVideo(e.target.files[0])} />
             </label>
-            <label className="btn ghost">
-              Use photos ({MIN}+)
+            <label className="btn ghost">{t("Use photos (")}{MIN}+)
               <input type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && fromPhotos(e.target.files)} />
             </label>
           </div>
@@ -286,15 +293,15 @@ export default function CaptureClient({ piece, title, has3d }: { piece: string; 
 
       {phase === 'reading' && (
         <div className="cap-progress">
-          <p>Preparing pictures… {readN.done} / {readN.of}</p>
+          <p>{t("Preparing pictures… ")}{readN.done} / {readN.of}</p>
           <progress max={readN.of || 1} value={readN.done} />
-          <p className="small muted">{sent} sent</p>
+          <p className="small muted">{sent}{t(" sent")}</p>
         </div>
       )}
 
       {phase === 'sending' && (
         <div className="cap-progress">
-          <p>Sending pictures… {sent} / {count}</p>
+          <p>{t("Sending pictures… ")}{sent} / {count}</p>
           <progress max={count || 1} value={sent} />
         </div>
       )}
@@ -303,24 +310,26 @@ export default function CaptureClient({ piece, title, has3d }: { piece: string; 
         <div className="cap-progress">
           {!status || status.status === 'queued' ? (
             <>
-              <p><strong>Sent: {count} pictures.</strong></p>
-              <p className="muted">Waiting for the Mac to start the 3D model. You can close this page; it keeps going.</p>
+              <p><strong>{t("Sent: ")}{count}{t(" pictures.")}</strong></p>
+              <p className="muted">{t(
+                "Waiting for the Mac to start the 3D model. You can close this page; it keeps going."
+              )}</p>
             </>
           ) : status.status === 'processing' ? (
             <>
-              <p><strong>Building the 3D model…</strong></p>
-              <p className="muted">{status.message}. This takes 10 to 40 minutes.</p>
+              <p><strong>{t("Building the 3D model…")}</strong></p>
+              <p className="muted">{status.message}{t(". This takes 10 to 40 minutes.")}</p>
             </>
           ) : status.status === 'done' ? (
             <>
-              <p><strong>The 3D model is on the piece.</strong></p>
-              <Link className="btn" href={`/p/${piece}`}>See it in 3D</Link>
+              <p><strong>{t("The 3D model is on the piece.")}</strong></p>
+              <Link className="btn" href={`/p/${piece}`}>{t("See it in 3D")}</Link>
             </>
           ) : (
             <>
-              <p><strong>The 3D model could not be built.</strong></p>
+              <p><strong>{t("The 3D model could not be built.")}</strong></p>
               <p className="muted">{status.message}</p>
-              <button className="btn" onClick={() => { setStatus(null); setPhase('intro'); }}>Shoot again</button>
+              <button className="btn" onClick={() => { setStatus(null); setPhase('intro'); }}>{t("Shoot again")}</button>
             </>
           )}
         </div>
@@ -329,7 +338,7 @@ export default function CaptureClient({ piece, title, has3d }: { piece: string; 
       {phase === 'error' && (
         <div className="cap-progress">
           <div className="notice err">{err}</div>
-          <button className="btn" onClick={() => setPhase('intro')}>Try again</button>
+          <button className="btn" onClick={() => setPhase('intro')}>{t("Try again")}</button>
         </div>
       )}
     </div>

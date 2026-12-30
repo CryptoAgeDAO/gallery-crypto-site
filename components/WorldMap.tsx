@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import Link from 'next/link';
 import { LAND } from '@/lib/world';
 import { locate, project } from '@/lib/cities';
@@ -51,8 +52,8 @@ export default function WorldMap({ dealers, compact = false }: { dealers: Dealer
         })}
       </svg>
       <figcaption className="row between small muted">
-        <span>{all.length} {all.length === 1 ? 'city' : 'cities'} · {dealers.length} {dealers.length === 1 ? 'dealer' : 'dealers'} · the number on each mark is how many dealers are there</span>
-        {compact ? <Link href="/dealers">All dealers →</Link> : unplaced.length > 0 && <span>{unplaced.length} not on the map (city not recognised)</span>}
+        <span>{all.length} {all.length === 1 ? 'city' : 'cities'} · {dealers.length} {dealers.length === 1 ? 'dealer' : 'dealers'}{t(" · the number on each mark is how many dealers are there")}</span>
+        {compact ? <Link href="/dealers">{t("All dealers →")}</Link> : unplaced.length > 0 && <span>{unplaced.length}{t(" not on the map (city not recognised)")}</span>}
       </figcaption>
     </figure>
   );

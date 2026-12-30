@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { notFound, redirect } from 'next/navigation';
 import Notices from '@/components/Notices';
 import PieceForm from '@/components/PieceForm';
@@ -23,10 +24,12 @@ export default async function EditPiece({ params, searchParams }: { params: { id
   return (
     <section className="section">
       <div className="wrap stack" style={{ gap: 20, maxWidth: 720 }}>
-        <span className="label">{p.id} · {p.status === 'draft' ? 'Draft' : p.status === 'rejected' ? 'Not accepted' : p.status === 'review' ? 'In review' : 'On the market'}</span>
-        <h1 className="h2">Edit {p.title}</h1>
-        {p.status === 'rejected' && p.review_note && <div className="notice">Review note: {p.review_note}</div>}
-        {p.status === 'approved' && <div className="notice">This piece is public. Every change you save is written into its record, showing what it was before and after.</div>}
+        <span className="label">{p.id} · {p.status === 'draft' ? t("Draft") : p.status === 'rejected' ? t("Not accepted") : p.status === 'review' ? t("In review") : t("On the market")}</span>
+        <h1 className="h2">{t("Edit ")}{p.title}</h1>
+        {p.status === 'rejected' && p.review_note && <div className="notice">{t("Review note: ")}{p.review_note}</div>}
+        {p.status === 'approved' && <div className="notice">{t(
+          "This piece is public. Every change you save is written into its record, showing what it was before and after."
+        )}</div>}
         <Notices err={searchParams.err} />
         <PieceForm
           action={editPieceAction}

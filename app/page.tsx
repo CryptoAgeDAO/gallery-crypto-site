@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import Link from 'next/link';
 import LineChart from '@/components/LineChart';
 import PieceGrid from '@/components/PieceGrid';
@@ -25,53 +26,52 @@ export default async function Home() {
     return (
       <Link key={`${s.piece_id}-${String(s.paid_at)}`} href={`/p/${s.piece_id}`}>
         <span className="faint">{s.piece_id}</span> {s.title} <span>{money(s.price_cents, currency)}</span>{' '}
-        <span className={ch == null ? 'faint' : ch >= 0 ? 'up' : 'down'}>{ch == null ? 'first sale' : pct(ch)}</span>
+        <span className={ch == null ? 'faint' : ch >= 0 ? 'up' : 'down'}>{ch == null ? t("first sale") : pct(ch)}</span>
       </Link>
     );
   });
   return (
     <>
       {sales.length > 0 && (
-        <div className="tape" aria-label="Recent sales">
+        <div className="tape" aria-label={t("Recent sales")}>
           <div className="inner">{tape}{tape}</div>
         </div>
       )}
       {listed.length > 0 && (
-        <section aria-label="For sale now">
+        <section aria-label={t("For sale now")}>
           <PieceGrid items={listed} currency={currency} />
-          <div className="center-link"><Link href="/market">See all pieces</Link></div>
+          <div className="center-link"><Link href="/market">{t("See all pieces")}</Link></div>
         </section>
       )}
       <section className="section">
         <div className="wrap stack" style={{ gap: 28 }}>
-          <h1 className="display">Singular objects,<br />traded in the open.</h1>
-          <p className="lede">
-            Rare vintage from selected Los Angeles dealers, and later art and collaborations. Every piece has one owner,
-            a permanent record of where it came from, and a public price for every time it changes hands.
-          </p>
+          <h1 className="display">{t("Singular objects,")}<br />{t("traded in the open.")}</h1>
+          <p className="lede">{t(
+            "Rare vintage from selected Los Angeles dealers, and later art and collaborations. Every piece has one owner, a permanent record of where it came from, and a public price for every time it changes hands."
+          )}</p>
           <div className="stats">
-            <div className="stat"><div className="label">Index</div><div className="v">{last ? last.value.toFixed(1) : '—'}</div></div>
-            <div className="stat"><div className="label">12 months</div><div className={`v ${yoy == null ? '' : yoy >= 0 ? 'up' : 'down'}`}>{pct(yoy)}</div></div>
-            <div className="stat"><div className="label">Market value</div><div className="v">{money(stats.market_value, currency)}</div></div>
-            <div className="stat"><div className="label">Pieces · for sale</div><div className="v">{stats.pieces} · {stats.listed}</div></div>
-            <div className="stat"><div className="label">30-day volume</div><div className="v">{money(stats.volume30, currency)}</div></div>
+            <div className="stat"><div className="label">{t("Index")}</div><div className="v">{last ? last.value.toFixed(1) : '—'}</div></div>
+            <div className="stat"><div className="label">{t("12 months")}</div><div className={`v ${yoy == null ? '' : yoy >= 0 ? 'up' : 'down'}`}>{pct(yoy)}</div></div>
+            <div className="stat"><div className="label">{t("Market value")}</div><div className="v">{money(stats.market_value, currency)}</div></div>
+            <div className="stat"><div className="label">{t("Pieces · for sale")}</div><div className="v">{stats.pieces} · {stats.listed}</div></div>
+            <div className="stat"><div className="label">{t("30-day volume")}</div><div className="v">{money(stats.volume30, currency)}</div></div>
           </div>
         </div>
       </section>
       <section className="section">
         <div className="wrap two">
           <div className="stack">
-            <div className="row between"><h2 className="h3">GALLERY CRYPTO Index</h2><Link href="/indices" className="small muted">Method →</Link></div>
+            <div className="row between"><h2 className="h3">{t("GALLERY CRYPTO Index")}</h2><Link href="/indices" className="small muted">{t("Method →")}</Link></div>
             <LineChart
-              ariaLabel="GALLERY CRYPTO Index by month"
+              ariaLabel={t("GALLERY CRYPTO Index by month")}
               points={index.map((p) => ({ label: p.month, value: p.value }))}
               base={100}
               fmt={(v) => v.toFixed(0)}
             />
           </div>
           <div className="stack">
-            <h2 className="h3">Latest trades</h2>
-            {sales.length === 0 ? <div className="empty small">No trades yet.</div> : (
+            <h2 className="h3">{t("Latest trades")}</h2>
+            {sales.length === 0 ? <div className="empty small">{t("No trades yet.")}</div> : (
               <table className="t">
                 <tbody>
                   {sales.slice(0, 7).map((s) => {
@@ -92,7 +92,7 @@ export default async function Home() {
       </section>
       <section className="section">
         <div className="wrap stack" style={{ gap: 20 }}>
-          <h2 className="h3">Where the pieces come from</h2>
+          <h2 className="h3">{t("Where the pieces come from")}</h2>
           <WorldMap dealers={dealers} compact />
         </div>
       </section>

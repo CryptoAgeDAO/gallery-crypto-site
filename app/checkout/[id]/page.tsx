@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { notFound, redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
 import { orderFor } from '@/lib/trade';
@@ -21,17 +22,19 @@ export default async function DemoCheckout({ params, searchParams }: { params: {
   return (
     <section className="section">
       <div className="wrap stack" style={{ maxWidth: 520, gap: 20 }}>
-        <span className="badge warn" style={{ justifySelf: 'start' }}>Test checkout — no money moves</span>
+        <span className="badge warn" style={{ justifySelf: 'start' }}>{t("Test checkout — no money moves")}</span>
         <h1 className="h2">{o.title}</h1>
         <Notices err={searchParams.err} />
         <div className="price-box">
-          <div className="row between"><span className="muted">Price</span><span className="mono">{money(o.price_cents, currency)}</span></div>
-          {o.status === 'cancelled' && <div className="notice err">This checkout expired. Go back to the piece to try again.</div>}
+          <div className="row between"><span className="muted">{t("Price")}</span><span className="mono">{money(o.price_cents, currency)}</span></div>
+          {o.status === 'cancelled' && <div className="notice err">{t("This checkout expired. Go back to the piece to try again.")}</div>}
           {o.status === 'pending' && (
-            <form action={demoPayAction}><input type="hidden" name="order" value={o.id} /><button className="btn" style={{ width: '100%' }}>Pay (test)</button></form>
+            <form action={demoPayAction}><input type="hidden" name="order" value={o.id} /><button className="btn" style={{ width: '100%' }}>{t("Pay (test)")}</button></form>
           )}
         </div>
-        <p className="small faint">With a Stripe key set, buyers go to Stripe Checkout here instead and pay by card or Apple Pay.</p>
+        <p className="small faint">{t(
+          "With a Stripe key set, buyers go to Stripe Checkout here instead and pay by card or Apple Pay."
+        )}</p>
       </div>
     </section>
   );

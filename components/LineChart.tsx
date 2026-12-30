@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 // Server-rendered SVG line chart. No library: one scale for marks and labels.
 
 export interface Pt { label: string; value: number }
@@ -19,7 +20,7 @@ export default function LineChart({
   points, height = 260, fmt = (v: number) => String(v), base, step = false, ariaLabel,
 }: { points: Pt[]; height?: number; fmt?: (v: number) => string; base?: number; step?: boolean; ariaLabel: string }) {
   const W = 760, H = height, L = 64, R = 20, T = 16, B = 30;
-  if (points.length === 0) return <div className="empty small">No trades yet.</div>;
+  if (points.length === 0) return <div className="empty small">{t("No trades yet.")}</div>;
   const vals = points.map((p) => p.value).concat(base != null ? [base] : []);
   const ticks = niceTicks(Math.min(...vals), Math.max(...vals));
   const y0 = ticks[0], y1 = ticks[ticks.length - 1];

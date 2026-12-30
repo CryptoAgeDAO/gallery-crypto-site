@@ -1,3 +1,7 @@
+import { t, lang } from '@/lib/i18n';
+import { Suspense } from 'react';
+import LangSwitch from '@/components/LangSwitch';
+import { LangProvider } from '@/components/LangContext';
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
@@ -15,7 +19,7 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, view
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
   return (
-    <html lang="en">
+    <html lang={lang()}>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
@@ -25,42 +29,44 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         />
       </head>
       <body>
+        <LangProvider lang={lang()}>
         <header className="top">
           <div className="top-in">
-            <nav className="nav" aria-label="Main">
+            <nav className="nav" aria-label={t("Main")}>
               <details className="menu-s">
-                <summary>Menu</summary>
+                <summary>{t("Menu")}</summary>
                 <div className="drop">
-                  <Link href="/market">Market</Link>
-                  <Link href="/indices">Index</Link>
-                  <Link href="/dealers">Dealers</Link>
-                  <Link href="/how">How it works</Link>
+                  <Link href="/market">{t("Market")}</Link>
+                  <Link href="/indices">{t("Index")}</Link>
+                  <Link href="/dealers">{t("Dealers")}</Link>
+                  <Link href="/how">{t("How it works")}</Link>
                 </div>
               </details>
               <div className="nav-l">
-                <Link href="/market">Market</Link>
-                <Link href="/indices">Index</Link>
-                <Link href="/dealers">Dealers</Link>
-                <Link href="/how">How it works</Link>
+                <Link href="/market">{t("Market")}</Link>
+                <Link href="/indices">{t("Index")}</Link>
+                <Link href="/dealers">{t("Dealers")}</Link>
+                <Link href="/how">{t("How it works")}</Link>
               </div>
             </nav>
-            <Link href="/" className="brand">GALLERY CRYPTO</Link>
+            <Link href="/" className="brand">{t("GALLERY CRYPTO")}</Link>
             <div className="who">
+              <Suspense fallback={null}><LangSwitch /></Suspense>
               {user ? (
                 <details className="acct">
-                  <summary>{user.role === 'admin' ? 'Admin' : user.role === 'dealer' ? 'Dealer' : 'Account'}</summary>
+                  <summary>{user.role === 'admin' ? t("Admin") : user.role === 'dealer' ? t("Dealer") : t("Account")}</summary>
                   <div className="drop r">
                     <span className="mono faint small">{user.handle}</span>
-                    {user.role === 'admin' && <Link href="/admin">Admin</Link>}
-                    {user.role === 'dealer' && <Link href="/dealer">Dealer desk</Link>}
-                    {(user.role === 'dealer' || user.role === 'admin') && <Link href="/capture">3D capture (iPhone)</Link>}
-                    <Link href="/me">Collection</Link>
-                    <Link href="/sell">Sell &amp; offers</Link>
-                    <form action={logout}><button className="linkish">Sign out</button></form>
+                    {user.role === 'admin' && <Link href="/admin">{t("Admin")}</Link>}
+                    {user.role === 'dealer' && <Link href="/dealer">{t("Dealer desk")}</Link>}
+                    {(user.role === 'dealer' || user.role === 'admin') && <Link href="/capture">{t("3D capture (iPhone)")}</Link>}
+                    <Link href="/me">{t("Collection")}</Link>
+                    <Link href="/sell">{t("Sell & offers")}</Link>
+                    <form action={logout}><button className="linkish">{t("Sign out")}</button></form>
                   </div>
                 </details>
               ) : (
-                <Link href="/login">Sign in</Link>
+                <Link href="/login">{t("Sign in")}</Link>
               )}
             </div>
           </div>
@@ -68,11 +74,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <main>{children}</main>
         <footer className="foot">
           <div className="wrap">
-            <p>GALLERY CRYPTO lists singular objects from selected dealers. Each piece has one owner at a time, a permanent public record and a public price history.</p>
-            <p>Past prices and the index describe what has happened; they do not predict future prices. Nothing here is an offer of securities or investment advice.</p>
-            <p className="mono">© {new Date().getUTCFullYear()} GALLERY CRYPTO · <Link href="/terms">Terms</Link></p>
+            <p>{t(
+              "GALLERY CRYPTO lists singular objects from selected dealers. Each piece has one owner at a time, a permanent public record and a public price history."
+            )}</p>
+            <p>{t(
+              "Past prices and the index describe what has happened; they do not predict future prices. Nothing here is an offer of securities or investment advice."
+            )}</p>
+            <p className="mono">© {new Date().getUTCFullYear()}{t(" GALLERY CRYPTO · ")}<Link href="/terms">{t("Terms")}</Link></p>
           </div>
         </footer>
+      </LangProvider>
       </body>
     </html>
   );

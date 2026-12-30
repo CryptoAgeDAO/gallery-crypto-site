@@ -329,3 +329,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--f
 .cam-btn.ghost { background: transparent; color: #fff; }
 .cam-btn:disabled { opacity: .35; }
 .cam-sub { font-size: 12px; opacity: .75; }
+
+.lang { display: inline-flex; gap: 6px; align-items: center; color: var(--faint); font-size: 12px; letter-spacing: .08em; }
+.lang a { color: var(--faint); }
+.lang a.on { color: var(--fg); font-weight: 700; }

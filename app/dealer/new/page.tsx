@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import Notices from '@/components/Notices';
 import PieceForm from '@/components/PieceForm';
 import { requireRole } from '@/lib/auth';
@@ -17,11 +18,11 @@ export default async function NewPiece({ searchParams }: { searchParams: { err?:
   return (
     <section className="section">
       <div className="wrap stack" style={{ gap: 20, maxWidth: 720 }}>
-        <span className="label">Dealer</span>
-        <h1 className="h2">Register a rare piece</h1>
-        <p className="muted small">
-          Take the photos on the spot and save a draft; finish the details later. GALLERY CRYPTO reviews every piece before it goes on
-          sale. First sale: you receive the asking price minus {commission}%. Every resale after that pays you {royalty}%.
+        <span className="label">{t("Dealer")}</span>
+        <h1 className="h2">{t("Register a rare piece")}</h1>
+        <p className="muted small">{t(
+          "Take the photos on the spot and save a draft; finish the details later. GALLERY CRYPTO reviews every piece before it goes on sale. First sale: you receive the asking price minus "
+        )}{commission}{t("%. Every resale after that pays you ")}{royalty}%.
         </p>
         <Notices err={searchParams.err} />
         <PieceForm action={submitPieceAction} currency={currency} canSubmit />

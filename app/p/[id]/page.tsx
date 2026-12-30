@@ -1,3 +1,4 @@
+import { t, L } from '@/lib/i18n';
 import { imgUrl } from '@/lib/format';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -18,7 +19,7 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: { id: string } }) {
   const d = await getPiece(params.id);
-  return { title: d ? `${d.piece.title} (${d.piece.id})` : 'Not found' };
+  return { title: d ? `${d.piece.title} (${d.piece.id})` : t("Not found") };
 }
 
 async function PiecePageInner({ params, searchParams }: { params: { id: string }; searchParams: { ok?: string; err?: string } }) {
@@ -52,14 +53,14 @@ async function PiecePageInner({ params, searchParams }: { params: { id: string }
             <div key={i.id} className="shot"><img src={imgUrl(i.id)} alt={n === 0 ? p.title : ''} loading={n === 0 ? 'eager' : 'lazy'} /></div>
           ))}
         </div>
-        {images.length + (model ? 1 : 0) > 1 && <span className="stage-n">{model ? '3D + ' : ''}{images.length} photo{images.length === 1 ? '' : 's'} · scroll sideways</span>}
+        {images.length + (model ? 1 : 0) > 1 && <span className="stage-n">{model ? '3D + ' : ''}{images.length}{t(" photo")}{images.length === 1 ? '' : 's'}{t(" · scroll sideways")}</span>}
         <aside className="info-box">
           <div className="info-in">
             <Notices ok={searchParams.ok} err={searchParams.err} />
             <div className="row">
-              <span className="label">{CATEGORY_LABEL[p.category]} · {p.id}</span>
-              {p.is_demo && <span className="badge">Demo</span>}
-              {p.status !== 'approved' && <span className={`badge ${p.status === 'rejected' ? 'bad' : 'warn'}`}>{p.status === 'review' ? 'In review' : 'Rejected'}</span>}
+              <span className="label">{t(CATEGORY_LABEL[p.category])} · {p.id}</span>
+              {p.is_demo && <span className="badge">{t("Demo")}</span>}
+              {p.status !== 'approved' && <span className={`badge ${p.status === 'rejected' ? 'bad' : 'warn'}`}>{p.status === 'review' ? t("In review") : t("Rejected")}</span>}
             </div>
             <h1 className="piece-title">{p.title}</h1>
 
@@ -67,37 +68,41 @@ async function PiecePageInner({ params, searchParams }: { params: { id: string }
               {listing ? (
                 <>
                   <div className="row between">
-                    <span className="label">{listing.kind === 'primary' ? 'From the dealer' : 'Offered by the owner'}</span>
-                    {listing.status === 'reserved' && <span className="badge warn">Checkout in progress</span>}
+                    <span className="label">{listing.kind === 'primary' ? t("From the dealer") : t("Offered by the owner")}</span>
+                    {listing.status === 'reserved' && <span className="badge warn">{t("Checkout in progress")}</span>}
                   </div>
                   <div className="big">{money(listing.price_cents, currency)}</div>
                   {isOwner ? (
                     listing.status === 'active' && (
-                      <form action={unlistAction}><input type="hidden" name="piece" value={p.id} /><button className="btn ghost">Withdraw listing</button></form>
+                      <form action={unlistAction}><input type="hidden" name="piece" value={p.id} /><button className="btn ghost">{t("Withdraw listing")}</button></form>
                     )
                   ) : listing.status === 'active' ? (
                     <form action={buyAction}>
                       <input type="hidden" name="listing" value={listing.id} />
                       <input type="hidden" name="piece" value={p.id} />
-                      <button className="btn" style={{ width: '100%' }}>{user ? 'Buy now' : 'Sign in to buy'}</button>
+                      <button className="btn" style={{ width: '100%' }}>{user ? t("Buy now") : t("Sign in to buy")}</button>
                     </form>
                   ) : (
                     forOffer
-                      ? <p className="small muted">Held for a buyer whose offer the owner accepted.</p>
-                      : <p className="small muted">Someone is paying for this piece right now. If they don’t finish within 30 minutes, it comes back on sale.</p>
+                      ? <p className="small muted">{t("Held for a buyer whose offer the owner accepted.")}</p>
+                      : <p className="small muted">{t(
+                      "Someone is paying for this piece right now. If they don’t finish within 30 minutes, it comes back on sale."
+                    )}</p>
                   )}
-                  <p className="small faint" style={{ margin: 0 }}>Card or Apple Pay. Ownership moves to you in the record the moment payment clears.</p>
+                  <p className="small faint" style={{ margin: 0 }}>{t(
+                    "Card or Apple Pay. Ownership moves to you in the record the moment payment clears."
+                  )}</p>
                 </>
               ) : (
                 <>
-                  <span className="label">Not for sale</span>
+                  <span className="label">{t("Not for sale")}</span>
                   <div className="big">{last ? money(last.price_cents, currency) : '—'}</div>
-                  <span className="small muted">{last ? `Last sale ${date(last.paid_at)}` : 'Never traded'}</span>
+                  <span className="small muted">{last ? L(`Last sale ${date(last.paid_at)}`, `直近の取引 ${date(last.paid_at)}`) : t("Never traded")}</span>
                   {isOwner && p.status === 'approved' && (
                     <form action={listAction} className="row" style={{ alignItems: 'stretch' }}>
                       <input type="hidden" name="piece" value={p.id} />
                       <input name="price" inputMode="decimal" placeholder={`Your price (${currency.toUpperCase()})`} required style={{ flex: 1, minWidth: 160 }} />
-                      <button className="btn">List for sale</button>
+                      <button className="btn">{t("List for sale")}</button>
                     </form>
                   )}
                 </>
@@ -105,10 +110,10 @@ async function PiecePageInner({ params, searchParams }: { params: { id: string }
             </div>
 
             <nav className="box-links">
-              <a href="#details">Details</a>
-              {p.status === 'approved' && <a href="#offers">Offers{offers.length ? ` (${offers.length})` : ''}</a>}
-              <a href="#record">Price history &amp; record</a>
-              {(user?.role === 'admin' || (user?.role === 'dealer' && user.id === p.dealer_id)) && <Link href={`/capture/${p.id}`}>{model ? 'Reshoot in 3D' : 'Shoot in 3D (iPhone)'}</Link>}
+              <a href="#details">{t("Details")}</a>
+              {p.status === 'approved' && <a href="#offers">{t("Offers")}{offers.length ? ` (${offers.length})` : ''}</a>}
+              <a href="#record">{t("Price history & record")}</a>
+              {(user?.role === 'admin' || (user?.role === 'dealer' && user.id === p.dealer_id)) && <Link href={`/capture/${p.id}`}>{model ? t("Reshoot in 3D") : t("Shoot in 3D (iPhone)")}</Link>}
             </nav>
           </div>
         </aside>
@@ -120,11 +125,11 @@ async function PiecePageInner({ params, searchParams }: { params: { id: string }
             {p.status === 'approved' && (
               <div className="price-box offers">
                 <div className="row between">
-                  <span className="label">Offers</span>
-                  <span className="small muted">{offers.length ? `${offers.length} open` : 'None yet'}</span>
+                  <span className="label">{t("Offers")}</span>
+                  <span className="small muted">{offers.length ? L(`${offers.length} open`, `${offers.length}件`) : t("None yet")}</span>
                 </div>
                 <div className="row between">
-                  <span className="muted small">Best offer</span>
+                  <span className="muted small">{t("Best offer")}</span>
                   <span className="mono">{best ? money(best.amount_cents, currency) : '—'}</span>
                 </div>
 
@@ -140,8 +145,8 @@ async function PiecePageInner({ params, searchParams }: { params: { id: string }
                           <form action={decideOfferAction} className="row" style={{ gap: 6 }}>
                             <input type="hidden" name="offer" value={f.id} />
                             <input type="hidden" name="piece" value={p.id} />
-                            <button className="btn sm" name="decision" value="accept">Accept</button>
-                            <button className="btn ghost sm" name="decision" value="decline">Decline</button>
+                            <button className="btn sm" name="decision" value="accept">{t("Accept")}</button>
+                            <button className="btn ghost sm" name="decision" value="decline">{t("Decline")}</button>
                           </form>
                         </div>
                       ))}
@@ -149,32 +154,32 @@ async function PiecePageInner({ params, searchParams }: { params: { id: string }
                   )
                 ) : mine?.status === 'accepted' ? (
                   <form action={payOfferAction} className="stack" style={{ gap: 8 }}>
-                    <div className="notice ok">The owner accepted your offer of {money(mine.amount_cents, currency)}. It is held for you for 24 hours.</div>
+                    <div className="notice ok">{t("The owner accepted your offer of ")}{money(mine.amount_cents, currency)}{t(". It is held for you for 24 hours.")}</div>
                     <input type="hidden" name="order" value={mine.order_id ?? ''} />
-                    <button className="btn" style={{ width: '100%' }}>Pay {money(mine.amount_cents, currency)}</button>
+                    <button className="btn" style={{ width: '100%' }}>{t("Pay ")}{money(mine.amount_cents, currency)}</button>
                   </form>
                 ) : user ? (
                   <>
                     {mine && (
                       <form action={withdrawOfferAction} className="row between small">
-                        <span>Your offer: <span className="mono">{money(mine.amount_cents, currency)}</span></span>
+                        <span>{t("Your offer: ")}<span className="mono">{money(mine.amount_cents, currency)}</span></span>
                         <input type="hidden" name="offer" value={mine.id} />
                         <input type="hidden" name="piece" value={p.id} />
-                        <button className="btn ghost sm">Withdraw</button>
+                        <button className="btn ghost sm">{t("Withdraw")}</button>
                       </form>
                     )}
                     <form action={makeOfferAction} className="stack" style={{ gap: 8 }}>
                       <input type="hidden" name="piece" value={p.id} />
                       <div className="row" style={{ alignItems: 'stretch' }}>
                         <input id="offer-amount" name="amount" inputMode="decimal" required placeholder={`Your offer (${currency.toUpperCase()})`} style={{ flex: 1, minWidth: 140 }} />
-                        <button className="btn ghost">{mine ? 'Change offer' : 'Make an offer'}</button>
+                        <button className="btn ghost">{mine ? t("Change offer") : t("Make an offer")}</button>
                       </div>
-                      <input id="offer-note" name="note" maxLength={280} placeholder="Note to the owner (optional)" />
-                      <span className="small faint">{listing ? 'Offer below the asking price. ' : 'Not for sale, but the owner sees every offer. '}Offers stay open 30 days, and stay on the piece if it changes hands.</span>
+                      <input id="offer-note" name="note" maxLength={280} placeholder={t("Note to the owner (optional)")} />
+                      <span className="small faint">{listing ? t("Offer below the asking price. ") : t("Not for sale, but the owner sees every offer. ")}{t("Offers stay open 30 days, and stay on the piece if it changes hands.")}</span>
                     </form>
                   </>
                 ) : (
-                  <Link href={`/login?next=/p/${p.id}`} className="small">Sign in to make an offer →</Link>
+                  <Link href={`/login?next=/p/${p.id}`} className="small">{t("Sign in to make an offer →")}</Link>
                 )}
               </div>
             )}
@@ -182,16 +187,16 @@ async function PiecePageInner({ params, searchParams }: { params: { id: string }
           </div>
           <div id="details" className="stack" style={{ gap: 22 }}>
             <dl className="dl">
-              <dt>Owner</dt><dd className="mono">{p.owner_handle}{isOwner && <span className="muted"> (you)</span>}</dd>
-              <dt>Found by</dt><dd>{p.dealer_shop}{p.dealer_city ? `, ${p.dealer_city}` : ''}{p.dealer_instagram && <span className="muted"> · @{p.dealer_instagram}</span>}</dd>
-              {p.maker && <><dt>Maker</dt><dd>{p.maker}</dd></>}
-              {p.era && <><dt>Era</dt><dd>{p.era}{p.year_from ? ` (${p.year_from}${p.year_to && p.year_to !== p.year_from ? `–${p.year_to}` : ''})` : ''}</dd></>}
-              {p.condition && <><dt>Condition</dt><dd>{p.condition}</dd></>}
-              {p.measurements && <><dt>Measurements</dt><dd>{p.measurements}</dd></>}
-              {p.tag_uid && <><dt>Tag</dt><dd className="mono">{p.tag_uid}</dd></>}
+              <dt>{t("Owner")}</dt><dd className="mono">{p.owner_handle}{isOwner && <span className="muted">{t(" (you)")}</span>}</dd>
+              <dt>{t("Found by")}</dt><dd>{p.dealer_shop}{p.dealer_city ? `, ${p.dealer_city}` : ''}{p.dealer_instagram && <span className="muted"> · @{p.dealer_instagram}</span>}</dd>
+              {p.maker && <><dt>{t("Maker")}</dt><dd>{p.maker}</dd></>}
+              {p.era && <><dt>{t("Era")}</dt><dd>{p.era}{p.year_from ? ` (${p.year_from}${p.year_to && p.year_to !== p.year_from ? `–${p.year_to}` : ''})` : ''}</dd></>}
+              {p.condition && <><dt>{t("Condition")}</dt><dd>{p.condition}</dd></>}
+              {p.measurements && <><dt>{t("Measurements")}</dt><dd>{p.measurements}</dd></>}
+              {p.tag_uid && <><dt>{t("Tag")}</dt><dd className="mono">{p.tag_uid}</dd></>}
             </dl>
             {p.description && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{p.description}</p>}
-            {p.provenance && <div><div className="label" style={{ marginBottom: 6 }}>Provenance</div><p className="muted" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{p.provenance}</p></div>}
+            {p.provenance && <div><div className="label" style={{ marginBottom: 6 }}>{t("Provenance")}</div><p className="muted" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{p.provenance}</p></div>}
           </div>
         </div>
       </section>
@@ -200,10 +205,10 @@ async function PiecePageInner({ params, searchParams }: { params: { id: string }
         <div className="wrap two">
           <div className="stack">
             <div className="row between">
-              <h2 className="h3">Price history</h2>
+              <h2 className="h3">{t("Price history")}</h2>
               <span className="small mono">
-                {ch != null && <span className={ch >= 0 ? 'up' : 'down'}>{pct(ch)} last trade</span>}
-                {sinceFirst != null && <span className="muted"> · {pct(sinceFirst)} since first sale</span>}
+                {ch != null && <span className={ch >= 0 ? 'up' : 'down'}>{pct(ch)}{t(" last trade")}</span>}
+                {sinceFirst != null && <span className="muted"> · {pct(sinceFirst)}{t(" since first sale")}</span>}
               </span>
             </div>
             <LineChart
@@ -215,7 +220,7 @@ async function PiecePageInner({ params, searchParams }: { params: { id: string }
             {sales.length > 0 && (
               <div className="scroll">
                 <table className="t">
-                  <thead><tr><th>Date</th><th>From</th><th>To</th><th className="r">Price</th><th className="r">Change</th></tr></thead>
+                  <thead><tr><th>{t("Date")}</th><th>{t("From")}</th><th>{t("To")}</th><th className="r">{t("Price")}</th><th className="r">{t("Change")}</th></tr></thead>
                   <tbody>
                     {[...sales].reverse().map((s, i, arr) => {
                       const before = arr[i + 1];
@@ -237,8 +242,8 @@ async function PiecePageInner({ params, searchParams }: { params: { id: string }
           </div>
           <div className="stack">
             <div className="row between">
-              <h2 className="h3">Record</h2>
-              <Link href={`/verify/${p.id}`} className="small muted">Check the record →</Link>
+              <h2 className="h3">{t("Record")}</h2>
+              <Link href={`/verify/${p.id}`} className="small muted">{t("Check the record →")}</Link>
             </div>
             <div className="ledger">
               {events.map((e) => (
@@ -249,12 +254,12 @@ async function PiecePageInner({ params, searchParams }: { params: { id: string }
                 </div>
               ))}
             </div>
-            {user?.role === 'admin' && <a href={`/edit/${p.id}`} className="small muted">Edit this piece →</a>}
+            {user?.role === 'admin' && <a href={`/edit/${p.id}`} className="small muted">{t("Edit this piece →")}</a>}
             {user?.role === 'admin' && (
               <form action={tagAction} className="row" style={{ marginTop: 8 }}>
                 <input type="hidden" name="id" value={p.id} />
-                <input name="uid" placeholder="NFC tag UID (hex)" style={{ flex: 1, minWidth: 180 }} />
-                <button className="btn ghost sm">Link tag</button>
+                <input name="uid" placeholder={t("NFC tag UID (hex)")} style={{ flex: 1, minWidth: 180 }} />
+                <button className="btn ghost sm">{t("Link tag")}</button>
               </form>
             )}
           </div>
@@ -275,11 +280,11 @@ export default async function PiecePage(props: any) {
     const u = await currentUser().catch(() => null);
     return (
       <section className="section"><div className="wrap stack" style={{ gap: 12, maxWidth: 720 }}>
-        <h1 className="h2">This page could not load</h1>
-        {u?.role === 'admin'
-          ? <pre className="mono small" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{String(e?.message ?? e)}{'\n'}{String(e?.stack ?? '').split('\n').slice(0, 6).join('\n')}</pre>
-          : <p className="muted">Please try again in a moment.</p>}
-      </div></section>
+          <h1 className="h2">{t("This page could not load")}</h1>
+          {u?.role === 'admin'
+            ? <pre className="mono small" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{String(e?.message ?? e)}{'\n'}{String(e?.stack ?? '').split('\n').slice(0, 6).join('\n')}</pre>
+            : <p className="muted">{t("Please try again in a moment.")}</p>}
+        </div></section>
     );
   }
 }
