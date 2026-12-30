@@ -1,4 +1,5 @@
 import { t } from '@/lib/i18n';
+import PasswordInput from '@/components/PasswordInput';
 import { CITY_NAMES } from '@/lib/cities';
 import { notFound } from 'next/navigation';
 import Notices from '@/components/Notices';
@@ -36,7 +37,7 @@ export default async function Invite({ params, searchParams }: { params: { code:
                 <label className="field"><span>{t("Instagram")}</span><input id="instagram" name="instagram" placeholder="@" /></label>
               </div>
               <label className="field"><span>{t("About your shop")}</span><textarea id="bio" name="bio" /></label>
-              <label className="field"><span>{t("Password")}</span><input id="password" name="password" type="password" minLength={10} autoComplete="new-password" required /></label>
+              <label className="field"><span>{t("Password")}</span><PasswordInput id="password" name="password" autoComplete="new-password" minLength={10} show={t("Show")} hide={t("Hide")} /></label>
               <button className="btn">{t("Create dealer account")}</button>
             </form>
           </>

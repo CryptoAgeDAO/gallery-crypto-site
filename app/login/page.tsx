@@ -1,4 +1,5 @@
 import { t } from '@/lib/i18n';
+import PasswordInput from '@/components/PasswordInput';
 import Link from 'next/link';
 import Notices from '@/components/Notices';
 import { login } from '@/app/actions';
@@ -13,8 +14,8 @@ export default function Login({ searchParams }: { searchParams: { next?: string;
         <Notices err={searchParams.err} />
         <form action={login} className="f">
           <input type="hidden" name="next" value={searchParams.next ?? ''} />
-          <label className="field"><span>{t("Email")}</span><input id="email" name="email" type="email" autoComplete="email" required /></label>
-          <label className="field"><span>{t("Password")}</span><input id="password" name="password" type="password" autoComplete="current-password" required /></label>
+          <label className="field"><span>{t("Email")}</span><input id="email" name="email" type="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="email" required /></label>
+          <label className="field"><span>{t("Password")}</span><PasswordInput id="password" name="password" autoComplete="current-password" show={t("Show")} hide={t("Hide")} /></label>
           <button className="btn">{t("Sign in")}</button>
           <Link href="/forgot" className="small muted">{t("Forgot your password?")}</Link>
         </form>

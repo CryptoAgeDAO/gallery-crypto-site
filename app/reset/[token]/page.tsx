@@ -1,4 +1,5 @@
 import { t } from '@/lib/i18n';
+import PasswordInput from '@/components/PasswordInput';
 import Link from 'next/link';
 import Notices from '@/components/Notices';
 import { resetAction } from '@/app/actions';
@@ -25,8 +26,8 @@ export default async function Reset({ params, searchParams }: { params: { token:
             <form action={resetAction} className="f">
               <input type="hidden" name="token" value={params.token} />
               <input type="text" name="username" autoComplete="username" value={who.email} readOnly hidden />
-              <label className="field"><span>{t("New password")}</span><input id="password" name="password" type="password" autoComplete="new-password" minLength={10} required /><small>{t("At least 10 characters.")}</small></label>
-              <label className="field"><span>{t("Same password again")}</span><input id="password2" name="password2" type="password" autoComplete="new-password" minLength={10} required /></label>
+              <label className="field"><span>{t("New password")}</span><PasswordInput id="password" name="password" autoComplete="new-password" minLength={10} show={t("Show")} hide={t("Hide")} /><small>{t("At least 10 characters.")}</small></label>
+              <label className="field"><span>{t("Same password again")}</span><PasswordInput id="password2" name="password2" autoComplete="new-password" minLength={10} show={t("Show")} hide={t("Hide")} /></label>
               <button className="btn">{t("Save the new password")}</button>
             </form>
           </>
