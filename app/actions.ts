@@ -238,12 +238,20 @@ export async function buyAction(f: FormData) {
   const pieceId = str(f, 'piece');
   const user = await requireUser(`/p/${pieceId}`);
   let url: string;
+  let orderId: string | null = null;
   try {
     const o = await createOrder(listingId, user);
+    orderId = o.orderId;
     const p = await one<{ title: string }>('select title from pieces where id = $1', [o.pieceId]);
     url = await checkoutUrl({ orderId: o.orderId, pieceId: o.pieceId, title: p!.title, price: o.price, email: user.email });
   } catch (e) {
-    back(`/p/${pieceId}`, (e as Error).message);
+    console.error('checkout failed', pieceId, e);
+    if (orderId) {
+      // Payment page could not open: give the piece back so it can be bought again straight away.
+      await q("update orders set status = 'cancelled' where id = $1 and status = 'pending'", [orderId]);
+      await q("update listings set status = 'active', reserved_until = null where id = (select listing_id from orders where id = $1) and status = 'reserved'", [orderId]);
+    }
+    back(`/p/${pieceId}`, `Payment could not start: ${(e as Error).message}`);
   }
   redirect(url);
 }
