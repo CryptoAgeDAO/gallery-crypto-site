@@ -4,6 +4,9 @@ import LineChart from '@/components/LineChart';
 import PieceGrid from '@/components/PieceGrid';
 import { listDealers, listPieces, marketIndex, marketStats, recentSales } from '@/lib/market';
 import WorldMap from '@/components/WorldMap';
+import Gallery3D from '@/components/Gallery3D';
+import { glbFor } from '@/lib/models';
+import { imgUrl } from '@/lib/format';
 import { setting } from '@/lib/db';
 import { money, pct } from '@/lib/format';
 
@@ -18,6 +21,16 @@ export default async function Home() {
     setting<string>('currency', 'usd'),
     listDealers(),
   ]);
+  const glbs = await glbFor(listed.map((p) => p.id));
+  const hero = listed.slice(0, 8).map((p) => {
+    const ch = p.last_price && p.prev_price ? p.last_price / p.prev_price - 1 : null;
+    return {
+      id: p.id, title: p.title,
+      price: money(p.listing_price ?? p.last_price ?? 0, currency),
+      change: ch == null ? null : pct(ch), up: ch == null ? null : ch >= 0,
+      img: p.cover ? imgUrl(p.cover) : null, glb: glbs.get(p.id) ?? null,
+    };
+  });
   const last = index.at(-1);
   const yearAgo = index.at(-13) ?? index[0];
   const yoy = last && yearAgo ? last.value / yearAgo.value - 1 : null;
@@ -37,6 +50,18 @@ export default async function Home() {
           <div className="inner">{tape}{tape}</div>
         </div>
       )}
+      <section className="hero3d" aria-label={t("For sale now")}>
+        <div className="hero3d-copy">
+          <h1 className="display">{t("Singular objects,")}<br />{t("traded in the open.")}</h1>
+          <div className="hero3d-stat mono">
+            <span className="label">{t("Index")}</span> {last ? last.value.toFixed(1) : '—'}
+            <span className={yoy == null ? 'faint' : yoy >= 0 ? 'up' : 'down'}> {pct(yoy)}</span>
+          </div>
+        </div>
+        {hero.length > 0 && (
+          <Gallery3D pieces={hero} labels={{ drag: t("Drag to turn · click a piece to open it"), open: t("Open the piece"), forSale: t("Now in the room") }} />
+        )}
+      </section>
       {listed.length > 0 && (
         <section aria-label={t("For sale now")}>
           <PieceGrid items={listed} currency={currency} />
@@ -45,7 +70,6 @@ export default async function Home() {
       )}
       <section className="section">
         <div className="wrap stack" style={{ gap: 28 }}>
-          <h1 className="display">{t("Singular objects,")}<br />{t("traded in the open.")}</h1>
           <p className="lede">{t(
             "Rare vintage from selected Los Angeles dealers, and later art and collaborations. Every piece has one owner, a permanent record of where it came from, and a public price for every time it changes hands."
           )}</p>

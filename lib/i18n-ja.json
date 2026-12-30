@@ -196,7 +196,7 @@
 "Offers you made": "あなたが出したオファー",
 "On the market": "販売中",
 "Only repeat sales count: every time a piece changes hands again, its price change since its previous sale is spread evenly over the months in between. Each month the index moves by the average of those monthly changes. Comparing a piece only with itself keeps the index from jumping when an unusually expensive piece is listed.": "数える取引は「同じ作品の再販売」だけです。作品が持ち主を変えるたびに、前回の取引からの価格の変化を、その間の月数に均等に割り振ります。毎月のインデックスは、その月の変化の平均だけ動きます。作品を自分自身とだけ比べるので、とても高価な作品が出品されても指数が跳ね上がりません。",
-"Open the piece": "作品を開く",
+"Open the piece": "作品を見る",
 "Order": "注文",
 "Owner": "持ち主",
 "Owner holds": "持ち主が保有",
@@ -475,5 +475,7 @@
 "Owners can list a piece at their own price. The dealer who found it earns a share of every resale.": "持ち主は自分の値段で出品できます。見つけたディーラーは、転売のたびに取り分を受け取ります。",
 "Every price is public": "すべての価格を公開",
 "Each sale is written into the piece’s record. The prices form a history for the piece and an index for the whole market.": "売買のたびに作品の記録に書かれます。価格は作品ごとの履歴と、市場全体のインデックスになります。",
-"Demo piece with a made-up history, for trying the market.": "マーケットを試すための、作り話の履歴を持つデモ作品です。"
+"Demo piece with a made-up history, for trying the market.": "マーケットを試すための、作り話の履歴を持つデモ作品です。",
+"Drag to turn · click a piece to open it": "ドラッグで回す · 作品を押すと開きます",
+"Now in the room": "展示中"
 }

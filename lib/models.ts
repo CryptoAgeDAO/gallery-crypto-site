@@ -204,3 +204,13 @@ export async function modelFile(id: string) {
 }
 
 export const publicUrl = (path: string) => `${sb()!.url}/storage/v1/object/public/${BUCKET}/${path}`;
+
+/** The ready .glb of each piece that has one (for the home page's 3D room). */
+export async function glbFor(ids: string[]) {
+  if (!ids.length) return new Map<string, string>();
+  const rows = await q<{ piece_id: string; id: string }>(
+    "select piece_id, id from models where kind = 'glb' and status = 'ready' and piece_id = any($1::text[])",
+    [ids],
+  );
+  return new Map(rows.map((r) => [r.piece_id, `/api/model/${r.id}`]));
+}

@@ -1,6 +1,7 @@
 import { t, lang } from '@/lib/i18n';
 import { Suspense } from 'react';
 import LangSwitch from '@/components/LangSwitch';
+import TiltTiles from '@/components/TiltTiles';
 import { LangProvider } from '@/components/LangContext';
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
@@ -29,6 +30,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         />
       </head>
       <body>
+        <TiltTiles />
         <LangProvider lang={lang()}>
         <header className="top">
           <div className="top-in">
