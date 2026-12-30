@@ -28,7 +28,7 @@ export default async function Home() {
       id: p.id, title: p.title,
       price: money(p.listing_price ?? p.last_price ?? 0, currency),
       change: ch == null ? null : pct(ch), up: ch == null ? null : ch >= 0,
-      img: p.cover ? imgUrl(p.cover) : null, glb: glbs.get(p.id) ?? null,
+      img: p.cover ? imgUrl(p.cover) : null, glb: glbs.get(p.id) ?? null, category: p.category,
     };
   });
   const last = index.at(-1);
@@ -59,7 +59,7 @@ export default async function Home() {
           </div>
         </div>
         {hero.length > 0 && (
-          <Gallery3D pieces={hero} labels={{ drag: t("Drag to turn · click a piece to open it"), open: t("Open the piece"), forSale: t("Now in the room") }} />
+          <Gallery3D pieces={hero} labels={{ drag: t("Drag to walk through the shop · click a piece to open it"), open: t("Open the piece"), forSale: t("In the shop") }} />
         )}
       </section>
       {listed.length > 0 && (

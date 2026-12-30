@@ -477,5 +477,7 @@
 "Each sale is written into the piece’s record. The prices form a history for the piece and an index for the whole market.": "売買のたびに作品の記録に書かれます。価格は作品ごとの履歴と、市場全体のインデックスになります。",
 "Demo piece with a made-up history, for trying the market.": "マーケットを試すための、作り話の履歴を持つデモ作品です。",
 "Drag to turn · click a piece to open it": "ドラッグで回す · 作品を押すと開きます",
-"Now in the room": "展示中"
+"Now in the room": "展示中",
+"Drag to walk through the shop · click a piece to open it": "ドラッグで店内を歩く · 作品を押すと開きます",
+"In the shop": "店内"
 }

@@ -227,10 +227,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--f
 .tile .cap .p { display: flex; gap: 10px; flex-wrap: wrap; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
 .tile .cap .p span:first-child { color: var(--fg); }
 .tile.big .cap { font-size: 14px; left: 18px; bottom: 18px; }
-@media (hover: hover) and (min-width: 761px) {
-  .tile .cap { opacity: .0; transform: translateY(4px); transition: opacity .25s, transform .25s; }
-  .tile:hover .cap, .tile:focus-visible .cap, .tile.big .cap { opacity: 1; transform: none; }
-}
+
 @media (max-width: 1000px) { .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tile.big.l, .tile.big.r { grid-column: 1 / -1; } }
 @media (prefers-reduced-motion: reduce) { .tile img, .tile .cap { transition: none; } }
 
@@ -380,3 +377,12 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--f
 .tile .tag, .tile .cap { transform: translateZ(30px); }
 html[lang="ja"] .display, html[lang="ja"] h1, html[lang="ja"] h2 { word-break: auto-phrase; }
 @media (prefers-reduced-motion: reduce) { .tile, .tile img, .tile::before { transition: none; } }
+
+/* shop-style captions: name and price always shown, like a boutique's product grid */
+.tile .cap { left: 16px; right: 16px; bottom: 16px; gap: 4px; }
+.tile .cap .t { font: 500 13px/1.35 var(--sans); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tile .cap .p { font-size: 12.5px; }
+.tile .cap .p span:first-child { font-weight: 500; }
+.tile.big .cap .t { font-size: 16px; }
+.tile.big .cap .p { font-size: 14px; }
+.tile .tag { left: 16px; top: 14px; letter-spacing: .02em; }
