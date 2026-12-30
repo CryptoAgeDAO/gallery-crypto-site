@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: { params: { id: string } }) {
   return { title: d ? `${d.piece.title} (${d.piece.id})` : 'Not found' };
 }
 
-export default async function PiecePage({ params, searchParams }: { params: { id: string }; searchParams: { ok?: string; err?: string } }) {
+async function PiecePageInner({ params, searchParams }: { params: { id: string }; searchParams: { ok?: string; err?: string } }) {
   await releaseExpiredHolds();
   const [d, user, currency] = await Promise.all([getPiece(params.id), currentUser(), setting<string>('currency', 'usd')]);
   if (!d) notFound();
@@ -262,4 +262,24 @@ export default async function PiecePage({ params, searchParams }: { params: { id
       </section>
     </>
   );
+}
+
+// While the live site is being checked: if loading the page fails, show the reason to the
+// administrator instead of a blank error screen (everyone else sees a short notice).
+export default async function PiecePage(props: any) {
+  try {
+    return await PiecePageInner(props);
+  } catch (e: any) {
+    if (typeof e?.digest === 'string' && e.digest.startsWith('NEXT_')) throw e;
+    console.error('piece page failed', props?.params?.id, e);
+    const u = await currentUser().catch(() => null);
+    return (
+      <section className="section"><div className="wrap stack" style={{ gap: 12, maxWidth: 720 }}>
+        <h1 className="h2">This page could not load</h1>
+        {u?.role === 'admin'
+          ? <pre className="mono small" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{String(e?.message ?? e)}{'\n'}{String(e?.stack ?? '').split('\n').slice(0, 6).join('\n')}</pre>
+          : <p className="muted">Please try again in a moment.</p>}
+      </div></section>
+    );
+  }
 }
