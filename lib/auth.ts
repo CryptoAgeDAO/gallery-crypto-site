@@ -20,7 +20,7 @@ export interface User {
 const COOKIE = 'gc_session';
 const DAYS = 30;
 
-function secret(): string {
+export function secret(): string {
   const s = process.env.SESSION_SECRET;
   if (s && s.length >= 32) return s;
   // No SESSION_SECRET of its own: derive one from a strong secret Vercel already holds

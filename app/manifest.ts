@@ -1,11 +1,14 @@
 import type { MetadataRoute } from 'next';
 
-// "Add to Home Screen" on iPhone opens the site like an app, straight into 3D capture for dealers.
+// "Add to Home Screen" on iPhone opens the site as an app with its own tab bar.
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'GALLERY CRYPTO',
     short_name: 'GALLERY CRYPTO',
-    start_url: '/capture',
+    id: '/',
+    start_url: '/',
+    scope: '/',
+    description: 'Rare vintage, art and collaborations with a permanent record.',
     display: 'standalone',
     background_color: '#ffffff',
     theme_color: '#ffffff',

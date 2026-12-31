@@ -390,3 +390,36 @@ html[lang="ja"] .display, html[lang="ja"] h1, html[lang="ja"] h2 { word-break: a
 .pw { position: relative; display: block; }
 .pw input { width: 100%; padding-right: 64px; }
 .pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; padding: 8px; font: 500 12px/1 var(--sans); color: var(--muted); cursor: pointer; }
+
+/* ---------- App on the phone: bottom tab bar, Face ID, this-phone card ---------- */
+.tabbar { display: none; }
+@media (max-width: 760px) {
+  .tabbar {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    padding: 6px max(8px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px);
+    border-top: 1px solid var(--line);
+  }
+  .tabbar a {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 2px;
+    font: 500 10.5px/1 var(--sans); letter-spacing: .02em; color: var(--faint, #8a8780); text-decoration: none;
+    -webkit-tap-highlight-color: transparent; transition: color .15s, transform .15s;
+  }
+  .tabbar a:active { transform: scale(.92); }
+  .tabbar a.on { color: var(--fg); }
+  .tabbar a.on svg { stroke-width: 2; }
+  body { padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+  /* the tab bar replaces the menus in the header on phones */
+  .top .acct, .top .who > a[href="/login"] { display: none; }
+}
+@media (display-mode: standalone) {
+  .top { padding-top: env(safe-area-inset-top, 0px); }
+}
+.btn.faceid { width: 100%; padding: 15px 20px; font-size: 15px; }
+.or { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.phone-card { padding: 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); scroll-margin-top: 80px; }
+.phone-card .keys { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.phone-card .keys li { padding: 10px 12px; background: var(--bg); border-radius: 10px; gap: 12px; flex-wrap: wrap; }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--muted, #6b6860); text-decoration: underline; cursor: pointer; font: inherit; }

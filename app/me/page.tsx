@@ -5,6 +5,7 @@ import { requireUser } from '@/lib/auth';
 import { listPieces } from '@/lib/market';
 import { q, setting } from '@/lib/db';
 import { date, money, pct } from '@/lib/format';
+import PhoneSettings from '@/components/PhoneSettings';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Your collection' };
@@ -82,6 +83,7 @@ export default async function Me({ searchParams }: { searchParams: { ok?: string
             </table>
           </div>
         )}
+        <PhoneSettings userId={user.id} />
       </div>
     </section>
   );

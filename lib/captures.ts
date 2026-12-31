@@ -2,6 +2,7 @@ import 'server-only';
 import { one, q } from './db';
 import type { User } from './auth';
 import { mayAttach } from './models';
+import { pushUser } from './push';
 
 export const MIN_FRAMES = 20;
 export const MAX_FRAMES = 160;
@@ -103,11 +104,15 @@ export function jobFrameNumbers(id: string) {
 }
 
 export async function reportJob(user: User, id: string, ok: boolean, message: string, url: string | null) {
-  const r = await one<{ id: string }>(
+  const r = await one<{ id: string; user_id: string; piece_id: string }>(
     `update captures set status = $3, message = $4, result_url = $5, updated_at = now()
-      where id = $1 and claimed_by = $2 and status = 'processing' returning id`,
+      where id = $1 and claimed_by = $2 and status = 'processing' returning id, user_id, piece_id`,
     [id, user.id, ok ? 'done' : 'failed', message.slice(0, 500), url],
   );
   if (!r) throw new Error('Job not found.');
   if (ok) await q('delete from capture_frames where capture_id = $1', [id]);
+  await pushUser(r.user_id, ok
+    ? { en: ['3D model ready', r.piece_id], ja: ['3Dモデルができました', r.piece_id], url: `/p/${r.piece_id}` }
+    : { en: ['3D model failed', `${r.piece_id}: ${message.slice(0, 80)}`], ja: ['3D化できませんでした', `${r.piece_id}：${message.slice(0, 80)}`], url: '/capture' },
+  ).catch(() => {});
 }

@@ -2,6 +2,7 @@ import { t, lang } from '@/lib/i18n';
 import { Suspense } from 'react';
 import LangSwitch from '@/components/LangSwitch';
 import TiltTiles from '@/components/TiltTiles';
+import TabBar from '@/components/TabBar';
 import { LangProvider } from '@/components/LangContext';
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
@@ -85,6 +86,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <p className="mono">© {new Date().getUTCFullYear()}{t(" GALLERY CRYPTO · ")}<Link href="/terms">{t("Terms")}</Link></p>
           </div>
         </footer>
+        <TabBar tabs={[
+          { href: '/', label: t("Home"), icon: 'home', match: ['/'] },
+          { href: '/market', label: t("Market"), icon: 'market', match: ['/market', '/p', '/indices', '/dealers'] },
+          ...(user?.role === 'dealer'
+            ? [{ href: '/dealer', label: t("Register"), icon: 'sell' as const, match: ['/dealer'] }]
+            : [{ href: '/sell', label: t("Sell"), icon: 'sell' as const, match: ['/sell'] }]),
+          ...(user && user.role !== 'collector' ? [{ href: '/capture', label: t("3D"), icon: 'capture' as const, match: ['/capture'] }] : []),
+          ...(user?.role === 'admin' ? [{ href: '/admin', label: t("Admin"), icon: 'admin' as const, match: ['/admin'] }] : []),
+          { href: user ? '/me' : '/login', label: user ? t("Account") : t("Sign in"), icon: 'me', match: ['/me', '/login', '/signup', '/forgot'] },
+        ]} />
       </LangProvider>
       </body>
     </html>

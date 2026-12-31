@@ -263,6 +263,30 @@ create table if not exists password_resets (
 );
 alter table users add column if not exists pw_changed_at timestamptz;
 
+-- Face ID / passkey sign-in: one row per device key. Only the public key is kept.
+create table if not exists passkeys (
+  id text primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  public_key bytea not null,
+  counter bigint not null default 0,
+  transports text not null default '',
+  label text not null default '',
+  created_at timestamptz not null default now(),
+  last_used_at timestamptz
+);
+create index if not exists passkeys_user on passkeys(user_id);
+
+-- Phone notifications (web push): one row per phone or browser that said yes.
+create table if not exists push_subs (
+  endpoint text primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  p256dh text not null,
+  auth text not null,
+  lang text not null default 'en',
+  created_at timestamptz not null default now()
+);
+create index if not exists push_subs_user on push_subs(user_id);
+
 insert into settings(key, value) values
   ('primary_commission_pct', '20'),
   ('resale_fee_pct', '8'),
