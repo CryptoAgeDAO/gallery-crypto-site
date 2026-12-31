@@ -276,6 +276,14 @@ create table if not exists passkeys (
 );
 create index if not exists passkeys_user on passkeys(user_id);
 
+-- One-time codes to sign in on a phone from a computer that is already signed in (QR or typed code).
+create table if not exists login_links (
+  code_hash text primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  expires_at timestamptz not null,
+  used_at timestamptz
+);
+
 -- Phone notifications (web push): one row per phone or browser that said yes.
 create table if not exists push_subs (
   endpoint text primary key,

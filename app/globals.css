@@ -423,3 +423,12 @@ html[lang="ja"] .display, html[lang="ja"] h1, html[lang="ja"] h2 { word-break: a
 .phone-card .keys { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .phone-card .keys li { padding: 10px 12px; background: var(--bg); border-radius: 10px; gap: 12px; flex-wrap: wrap; }
 .linkbtn { background: none; border: 0; padding: 0; color: var(--muted, #6b6860); text-decoration: underline; cursor: pointer; font: inherit; }
+.qrbox { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; padding: 16px; background: var(--bg); border-radius: 12px; }
+.qrbox .qr { width: 168px; height: 168px; flex: none; }
+.qrbox .qr svg { width: 100%; height: 100%; display: block; }
+.qrbox .code { font-size: 24px; letter-spacing: .12em; }
+.codein { border-top: 1px solid var(--line); padding-top: 16px; }
+.codein summary { cursor: pointer; text-decoration: underline; color: var(--muted); }
+.codein[open] { display: grid; gap: 12px; }
+.faceid-nudge { padding: 20px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line-2); }
+.faceid-nudge strong { font: 600 16px/1.3 var(--sans); }

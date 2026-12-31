@@ -515,5 +515,16 @@
  "Home": "ホーム",
  "Register": "登録",
  "Sell": "出品",
- "3D": "3D"
+ "3D": "3D",
+ "This code has expired or was already used. Make a new one on your computer.": "このコードは期限切れか、すでに使われています。PCで新しいコードを出してください。",
+ "Signed in on this phone. Turn on Face ID below so you never need the password here.": "このスマホでログインしました。下の「Face ID をオンにする」を押すと、次からパスワードは要りません。",
+ "Signed in on your computer? Use a code instead": "PCでログイン中なら、コードで入る",
+ "On the computer, open Account and press “Sign in on your phone”. Scan the QR code with the iPhone camera, or type the code here.": "PCで「アカウント」を開き「スマホでログイン」を押します。出てきたQRコードをiPhoneのカメラで読むか、コードをここに入れてください。",
+ "Sign in on your phone": "スマホでログイン",
+ "Using a computer? Show a QR code here and scan it with your iPhone camera. The phone signs in without a password.": "PCで見ている場合は、ここにQRコードを出してiPhoneのカメラで読んでください。パスワードなしでスマホにログインできます。",
+ "Scan with the iPhone camera and tap the link that appears. Valid for 10 minutes, once.": "iPhoneのカメラで読み、出てきたリンクを押してください。10分間・1回だけ使えます。",
+ "Or on the iPhone sign-in page, open “Use a code instead” and type:": "または、iPhoneのログイン画面で「コードで入る」を開いて、次のコードを入れます：",
+ "Make a new code": "新しいコードを出す",
+ "Never get a password error on your phone again": "スマホでパスワードエラーをなくす",
+ "Turn on Face ID once on this phone. From then on, “Sign in with Face ID” is all you press. Do it again on each phone or computer you use.": "このスマホで一度だけ Face ID をオンにしてください。次からは「Face ID でログイン」を押すだけです。使うスマホやPCごとに一度ずつ設定します。"
 }

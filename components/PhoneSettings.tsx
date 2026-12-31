@@ -4,6 +4,7 @@ import { passkeysOf } from '@/lib/passkeys';
 import { FaceIdSetup, RemoveFaceId } from './FaceId';
 import PushToggle from './PushToggle';
 import { logout } from '@/app/actions';
+import PhoneLink from './PhoneLink';
 
 // "This phone": Face ID sign-in and notifications, shown on the account page.
 export default async function PhoneSettings({ userId }: { userId: string }) {
@@ -11,6 +12,16 @@ export default async function PhoneSettings({ userId }: { userId: string }) {
   return (
     <section id="phone" className="phone-card stack" style={{ gap: 22 }}>
       <h2 className="h3">{t("This phone")}</h2>
+      <div className="stack" style={{ gap: 10 }}>
+        <div className="label">{t("Sign in on your phone")}</div>
+        <p className="small muted">{t("Using a computer? Show a QR code here and scan it with your iPhone camera. The phone signs in without a password.")}</p>
+        <PhoneLink text={{
+          button: t("Sign in on your phone"),
+          scan: t("Scan with the iPhone camera and tap the link that appears. Valid for 10 minutes, once."),
+          orType: t("Or on the iPhone sign-in page, open “Use a code instead” and type:"),
+          again: t("Make a new code"),
+        }} />
+      </div>
       <div className="stack" style={{ gap: 10 }}>
         <div className="label">{t("Sign in with Face ID")}</div>
         <p className="small muted">{t("No password to type. Your face stays on your phone; the site only keeps a key that cannot sign in anywhere else.")}</p>

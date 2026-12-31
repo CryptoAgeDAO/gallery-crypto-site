@@ -83,6 +83,14 @@ export async function acceptInvite(f: FormData) {
   redirect('/dealer');
 }
 
+export async function loginWithCode(f: FormData) {
+  const { redeemPhoneLink } = await import('@/lib/phonelink');
+  const userId = await redeemPhoneLink(str(f, 'code'));
+  if (!userId) back('/login', 'This code has expired or was already used. Make a new one on your computer.');
+  startSession(userId);
+  redirect('/me?ok=' + encodeURIComponent('Signed in on this phone. Turn on Face ID below so you never need the password here.') + '#phone');
+}
+
 export async function logout() {
   endSession();
   redirect('/');

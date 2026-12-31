@@ -2,7 +2,7 @@ import { t } from '@/lib/i18n';
 import PasswordInput from '@/components/PasswordInput';
 import Link from 'next/link';
 import Notices from '@/components/Notices';
-import { login } from '@/app/actions';
+import { login, loginWithCode } from '@/app/actions';
 import { FaceIdLogin } from '@/components/FaceId';
 
 export const metadata = { title: 'Sign in' };
@@ -21,6 +21,14 @@ export default function Login({ searchParams }: { searchParams: { next?: string;
           <button className="btn">{t("Sign in")}</button>
           <Link href="/forgot" className="small muted">{t("Forgot your password?")}</Link>
         </form>
+        <details className="codein">
+          <summary className="small">{t("Signed in on your computer? Use a code instead")}</summary>
+          <p className="small muted">{t("On the computer, open Account and press “Sign in on your phone”. Scan the QR code with the iPhone camera, or type the code here.")}</p>
+          <form action={loginWithCode} className="row" style={{ gap: 8 }}>
+            <input name="code" placeholder="ABCD-EFGH" autoCapitalize="characters" autoCorrect="off" spellCheck={false} autoComplete="one-time-code" required style={{ flex: 1, minWidth: 0 }} className="mono" />
+            <button className="btn">{t("Sign in")}</button>
+          </form>
+        </details>
         <p className="small muted">{t("New here? ")}<Link href={`/signup${searchParams.next ? `?next=${encodeURIComponent(searchParams.next)}` : ''}`}>{t("Create an account")}</Link></p>
       </div>
     </section>

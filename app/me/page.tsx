@@ -6,13 +6,15 @@ import { listPieces } from '@/lib/market';
 import { q, setting } from '@/lib/db';
 import { date, money, pct } from '@/lib/format';
 import PhoneSettings from '@/components/PhoneSettings';
+import { FaceIdSetup } from '@/components/FaceId';
+import { passkeysOf } from '@/lib/passkeys';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Your collection' };
 
 export default async function Me({ searchParams }: { searchParams: { ok?: string } }) {
   const user = await requireUser('/me');
-  const [owned, orders, currency] = await Promise.all([
+  const [owned, orders, currency, keys] = await Promise.all([
     listPieces({ ownerId: user.id, limit: 500 }),
     q<any>(
       `select o.*, p.title from orders o join pieces p on p.id = o.piece_id
@@ -20,6 +22,7 @@ export default async function Me({ searchParams }: { searchParams: { ok?: string
       [user.id],
     ),
     setting<string>('currency', 'usd'),
+    passkeysOf(user.id),
   ]);
   const paidFor = new Map<string, number>();
   for (const o of [...orders].reverse()) if (o.buyer_id === user.id) paidFor.set(o.piece_id, o.price_cents);
@@ -35,6 +38,18 @@ export default async function Me({ searchParams }: { searchParams: { ok?: string
             {user.handle} · {user.role === 'admin' ? t("Administrator") : user.role === 'dealer' ? t("Dealer account") : t("Collector account")}
           </span>
         </div>
+        {keys.length === 0 && (
+          <div className="faceid-nudge stack" style={{ gap: 12 }}>
+            <strong>{t("Never get a password error on your phone again")}</strong>
+            <p className="small muted">{t("Turn on Face ID once on this phone. From then on, “Sign in with Face ID” is all you press. Do it again on each phone or computer you use.")}</p>
+            <FaceIdSetup text={{
+              turnOn: t("Turn on Face ID"),
+              failed: t("Face ID could not be set up. Try again."),
+              already: t("Face ID is already on for this device."),
+              unsupported: t("This browser cannot use Face ID. Open the site in Safari on your iPhone."),
+            }} />
+          </div>
+        )}
         <div className="stats">
           <div className="stat"><div className="label">{t("Pieces")}</div><div className="v">{owned.length}</div></div>
           <div className="stat"><div className="label">{t("At last sale prices")}</div><div className="v">{money(value, currency)}</div></div>
