@@ -526,5 +526,10 @@
  "Or on the iPhone sign-in page, open “Use a code instead” and type:": "または、iPhoneのログイン画面で「コードで入る」を開いて、次のコードを入れます：",
  "Make a new code": "新しいコードを出す",
  "Never get a password error on your phone again": "スマホでパスワードエラーをなくす",
- "Turn on Face ID once on this phone. From then on, “Sign in with Face ID” is all you press. Do it again on each phone or computer you use.": "このスマホで一度だけ Face ID をオンにしてください。次からは「Face ID でログイン」を押すだけです。使うスマホやPCごとに一度ずつ設定します。"
+ "Turn on Face ID once on this phone. From then on, “Sign in with Face ID” is all you press. Do it again on each phone or computer you use.": "このスマホで一度だけ Face ID をオンにしてください。次からは「Face ID でログイン」を押すだけです。使うスマホやPCごとに一度ずつ設定します。",
+ "Sign in with Google": "Google でログイン",
+ "Google sign-in was cancelled.": "Google でのログインを中止しました。",
+ "Google sign-in took too long. Try again.": "時間がかかりすぎました。もう一度お試しください。",
+ "This Google account has no confirmed email.": "この Google アカウントには確認済みのメールがありません。",
+ "Google sign-in failed.": "Google でログインできませんでした。"
 }
